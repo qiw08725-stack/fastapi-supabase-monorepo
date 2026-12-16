@@ -1,0 +1,29 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# In Render Dashboard choose: New + -> Blueprint -> select this repository.
+# Render reads this file from the repository root; the service itself
+# runs from backend/ (rootDir), so requirements.txt / alembic.ini are found.
+services:
+  - type: web
+    name: fastapi-backend
+    runtime: python
+    plan: free
+    # Pick the region closest to your Supabase project to reduce latency.
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Migrations run on every deploy/start, then the API server starts.
+    # $PORT is injected by Render; never hard-code a port here.
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      # sync: false => Render prompts for the value in the Dashboard
+      # instead of storing the secret in Git.
+      - key: DATABASE_URL
+        sync: false
+      # Comma-separated list, no spaces required. Add your real
+      # frontend domain(s) in the Render Dashboard after deploying.
+      - key: ALLOWED_ORIGINS
+        value: http://localhost:5173,http://127.0.0.1:5173

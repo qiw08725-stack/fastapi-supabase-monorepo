@@ -1,7 +1,7 @@
 # FastAPI + Supabase Monorepo
 
 两人协作全栈项目脚手架：后端 FastAPI + Supabase (PostgreSQL)，
-部署到 Render 或 Zeabur；前端为占位目录（建议 Vite），后续在此初始化。
+部署到 Render 或 Zeabur；前端为 Vue 3 + Vite，部署到 Vercel / Cloudflare Pages。
 
 ```text
 project-root/
@@ -23,9 +23,10 @@ project-root/
 │       ├── schemas.py     # Pydantic 请求/响应模型
 │       └── routers/
 │           └── items.py   # 示例 CRUD：/api/items
-└── frontend/
+└── frontend/              # Vue 3 + Vite（详见 frontend/README.md）
     ├── .env.example       # VITE_API_BASE_URL 模板
-    └── README.md          # 前端直连 / Vite 代理说明
+    ├── vercel.json        # Vercel SPA 路由重写（防刷新 404）
+    └── src/               # 路由、Axios 封装、联调测试首页
 ```
 
 ## 1. Supabase 建库与连接串

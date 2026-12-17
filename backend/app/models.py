@@ -32,3 +32,27 @@ class Item(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+class Note(Base):
+    """Demo table added 2026-12-17 to show how to add a table.
+
+    Fields: id / title / content / created_at / updated_at.
+    Migration: alembic/versions/0002_create_notes.py
+    API: /api/notes (see app/routers/notes.py)
+    """
+
+    __tablename__ = "notes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String(200), nullable=False, index=True)
+    content = Column(Text, nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )

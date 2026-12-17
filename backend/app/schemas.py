@@ -36,3 +36,18 @@ class ItemRead(BaseModel):
     is_done: bool
     created_at: datetime
     updated_at: datetime
+
+
+class NoteCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    content: str | None = Field(default=None, max_length=10000)
+
+
+class NoteRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    content: str | None
+    created_at: datetime
+    updated_at: datetime

@@ -1,23 +1,21 @@
 {
-  "name": "frontend",
+  "name": "water-model-3d-demo",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "基于机器学习的水体模型水位演进与污染扩散 3D 演示系统（纯前端模拟版）",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --port 5173 --open",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview --port 4173"
   },
   "dependencies": {
-    "axios": "^1.7.9",
-    "vue": "^3.5.13",
-    "vue-router": "^4.5.0"
+    "echarts": "^5.6.0",
+    "three": "^0.172.0",
+    "vue": "^3.5.13"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
     "vite": "^6.0.7"
-  },
-  "engines": {
-    "node": ">=18"
   }
 }

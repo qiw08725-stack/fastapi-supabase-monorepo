@@ -287,16 +287,22 @@ function createWaterLayer(terrainHeights) {
     uWaveSpeed: { value: WATER_WAVE_CONFIG.waveSpeed },
     uWaveFrequency: { value: WATER_WAVE_CONFIG.waveFrequency },
     uNormalStrength: { value: WATER_WAVE_CONFIG.normalStrength },
+    uCausticsStrength: { value: WATER_WAVE_CONFIG.causticsStrength },
+    uSpecularStrength: { value: WATER_WAVE_CONFIG.specularStrength },
+    uFresnelStrength: { value: WATER_WAVE_CONFIG.fresnelStrength },
+    uHeatmapOpacity: { value: WATER_WAVE_CONFIG.heatmapOpacity },
     uShowHeatmap: { value: props.showHeatmap ? 1.0 : 0.0 },
     uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() }
   }
 
+  // 关闭 toneMapped 以直出精确 sRGB 热力色阶，避免 ACES Filmic 高光去饱和把红橙色冲淡
   const waterMaterial = new THREE.ShaderMaterial({
     vertexShader: waterVertexShader,
     fragmentShader: waterFragmentShader,
     uniforms: waterUniforms,
     transparent: true,
     depthWrite: false,
+    toneMapped: false,
     side: THREE.DoubleSide
   })
 
@@ -549,11 +555,12 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: linear-gradient(
     90deg,
-    #0d59ad 0%,
-    #0ac7db 28%,
-    #fad624 58%,
-    #fa731f 80%,
-    #e61f2e 100%
+    #0b4f9c 0%,
+    #08b8d4 22%,
+    #facc15 46%,
+    #f97316 66%,
+    #e11d2e 82%,
+    #991b1b 100%
   );
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
 }

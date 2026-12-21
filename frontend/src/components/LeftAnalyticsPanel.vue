@@ -1,40 +1,71 @@
 <template>
-  <aside class="left-panel">
-    <!-- 图表一：实时平均水位与峰值水深变化折线图 -->
-    <section class="glass-panel chart-card">
-      <div class="panel-header">
-        <span class="panel-title">水位与峰值水深过程线</span>
-        <span class="panel-badge">T = {{ currentHourLabel }}</span>
-      </div>
-      <div ref="lineChartRef" class="chart-box line-chart-box"></div>
-    </section>
+  <div class="left-panel-wrapper">
+    <!-- 折叠态：边缘展开按钮 -->
+    <button
+      v-if="collapsed"
+      type="button"
+      class="panel-expand-pill left-expand-pill"
+      aria-label="展开左侧分析图表"
+      @click="$emit('toggle-collapse')"
+    >
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path d="M9 18l6-6-6-6" />
+      </svg>
+      <span>展开图表</span>
+    </button>
 
-    <!-- 图表二：当前水域各项指标雷达图 -->
-    <section class="glass-panel chart-card">
-      <div class="panel-header">
-        <span class="panel-title">当前水域水质综合雷达</span>
-        <span class="panel-badge">5 项关键指标</span>
-      </div>
-      <div ref="radarChartRef" class="chart-box radar-chart-box"></div>
-
-      <div class="radar-metrics-strip">
-        <div
-          v-for="ind in radarData.indicators"
-          :key="ind.name"
-          class="metric-chip"
-        >
-          <span class="chip-name">{{ ind.name.replace(' 偏离度', '') }}</span>
-          <span class="chip-val">
-            {{ ind.raw }}<small v-if="ind.unit"> {{ ind.unit }}</small>
-          </span>
+    <!-- 展开态：毛玻璃分析面板 -->
+    <aside class="left-panel" :class="{ 'is-collapsed': collapsed }" :aria-hidden="collapsed">
+      <!-- 图表一：实时平均水位与峰值水深变化折线图 -->
+      <section class="glass-panel chart-card">
+        <div class="panel-header">
+          <span class="panel-title">水位与峰值水深过程线</span>
+          <div class="panel-header-actions">
+            <span class="panel-badge">T = {{ currentHourLabel }}</span>
+            <button
+              type="button"
+              class="panel-collapse-btn"
+              title="收起左侧图表"
+              aria-label="收起左侧图表"
+              @click="$emit('toggle-collapse')"
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+              <span>收起</span>
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
-  </aside>
+        <div ref="lineChartRef" class="chart-box line-chart-box"></div>
+      </section>
+
+      <!-- 图表二：当前水域各项指标雷达图 -->
+      <section class="glass-panel chart-card">
+        <div class="panel-header">
+          <span class="panel-title">当前水域水质综合雷达</span>
+          <span class="panel-badge">5 项关键指标</span>
+        </div>
+        <div ref="radarChartRef" class="chart-box radar-chart-box"></div>
+
+        <div class="radar-metrics-strip">
+          <div
+            v-for="ind in radarData.indicators"
+            :key="ind.name"
+            class="metric-chip"
+          >
+            <span class="chip-name">{{ ind.name.replace(' 偏离度', '') }}</span>
+            <span class="chip-val">
+              {{ ind.raw }}<small v-if="ind.unit"> {{ ind.unit }}</small>
+            </span>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 
 const props = defineProps({
@@ -49,26 +80,46 @@ const props = defineProps({
   radarData: {
     type: Object,
     required: true
+  },
+  collapsed: {
+    type: Boolean,
+    default: false
   }
 })
+
+defineEmits(['toggle-collapse'])
 
 const lineChartRef = ref(null)
 const radarChartRef = ref(null)
 
 let lineChart = null
 let radarChart = null
+let resizeTimer = null
 
-const currentHourLabel = computed(() => `${props.timeStep.toFixed(props.timeStep % 1 === 0 ? 0 : 1)}h`)
+const currentHourLabel = computed(() => `${props.timeStep.toFixed(1)}h`)
+
+function interpolateAt(timeStep, field) {
+  const series = props.timeSeries
+  if (!series?.length) return 0
+  const maxIdx = series.length - 1
+  const t = Math.max(0, Math.min(maxIdx, timeStep))
+  const i0 = Math.floor(t)
+  const i1 = Math.min(maxIdx, Math.ceil(t))
+  const f = t - i0
+  const v0 = series[i0][field]
+  const v1 = series[i1][field]
+  return Number((v0 + (v1 - v0) * f).toFixed(2))
+}
 
 function renderLineChart() {
   if (!lineChart || !props.timeSeries?.length) return
 
-  const hours = props.timeSeries.map((d) => `${d.hour}h`)
-  const avgLevels = props.timeSeries.map((d) => d.avgWaterLevel)
-  const peakDepths = props.timeSeries.map((d) => d.peakDepth)
+  const avgPoints = props.timeSeries.map((d) => [d.hour, d.avgWaterLevel])
+  const peakPoints = props.timeSeries.map((d) => [d.hour, d.peakDepth])
 
-  const currentIdx = Math.max(0, Math.min(props.timeSeries.length - 1, Math.round(props.timeStep)))
-  const currentPoint = props.timeSeries[currentIdx]
+  const clampedT = Math.max(0, Math.min(24, props.timeStep))
+  const curAvg = interpolateAt(clampedT, 'avgWaterLevel')
+  const curPeak = interpolateAt(clampedT, 'peakDepth')
 
   lineChart.setOption(
     {
@@ -81,6 +132,20 @@ function renderLineChart() {
         axisPointer: {
           type: 'line',
           lineStyle: { color: '#38bdf8', type: 'dashed' }
+        },
+        formatter: (params) => {
+          if (!params?.length) return ''
+          const hour = Number(params[0].value[0]).toFixed(0)
+          const rows = params
+            .map(
+              (p) =>
+                `<div style="display:flex;justify-content:space-between;gap:14px;">
+                  <span style="color:${p.color}">● ${p.seriesName}</span>
+                  <strong style="color:#f8fafc">${Number(p.value[1]).toFixed(2)} m</strong>
+                </div>`
+            )
+            .join('')
+          return `<div style="font-weight:600;margin-bottom:4px;color:#cbd5e1">T = ${hour}h</div>${rows}`
         }
       },
       legend: {
@@ -93,15 +158,17 @@ function renderLineChart() {
       grid: {
         top: 32,
         left: 36,
-        right: 14,
+        right: 16,
         bottom: 24
       },
       xAxis: {
-        type: 'category',
-        boundaryGap: false,
-        data: hours,
+        type: 'value',
+        min: 0,
+        max: 24,
+        interval: 4,
         axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.25)' } },
-        axisLabel: { color: '#94a3b8', fontSize: 10, interval: 3 }
+        splitLine: { show: false },
+        axisLabel: { color: '#94a3b8', fontSize: 10, formatter: '{value}h' }
       },
       yAxis: {
         type: 'value',
@@ -116,7 +183,8 @@ function renderLineChart() {
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: avgLevels,
+          animation: false,
+          data: avgPoints,
           lineStyle: { width: 2.2, color: '#38bdf8' },
           itemStyle: { color: '#38bdf8' },
           areaStyle: {
@@ -136,16 +204,17 @@ function renderLineChart() {
             },
             label: {
               show: true,
-              formatter: `当前 ${currentIdx}h`,
+              formatter: `当前 ${clampedT.toFixed(1)}h`,
               color: '#fde68a',
               fontSize: 10,
-              backgroundColor: 'rgba(15, 23, 42, 0.85)',
+              backgroundColor: 'rgba(15, 23, 42, 0.88)',
               padding: [2, 5],
               borderRadius: 4
             },
-            data: [{ xAxis: currentIdx }]
+            data: [{ xAxis: clampedT }]
           },
           markPoint: {
+            animation: false,
             symbol: 'circle',
             symbolSize: 9,
             itemStyle: {
@@ -156,7 +225,7 @@ function renderLineChart() {
               shadowColor: '#38bdf8'
             },
             label: { show: false },
-            data: [{ coord: [currentIdx, currentPoint.avgWaterLevel] }]
+            data: [{ coord: [clampedT, curAvg] }]
           }
         },
         {
@@ -164,7 +233,8 @@ function renderLineChart() {
           type: 'line',
           smooth: true,
           showSymbol: false,
-          data: peakDepths,
+          animation: false,
+          data: peakPoints,
           lineStyle: { width: 2.2, color: '#2dd4bf' },
           itemStyle: { color: '#2dd4bf' },
           areaStyle: {
@@ -174,6 +244,7 @@ function renderLineChart() {
             ])
           },
           markPoint: {
+            animation: false,
             symbol: 'circle',
             symbolSize: 9,
             itemStyle: {
@@ -184,7 +255,7 @@ function renderLineChart() {
               shadowColor: '#2dd4bf'
             },
             label: { show: false },
-            data: [{ coord: [currentIdx, currentPoint.peakDepth] }]
+            data: [{ coord: [clampedT, curPeak] }]
           }
         }
       ]
@@ -246,6 +317,7 @@ function renderRadarChart() {
       series: [
         {
           type: 'radar',
+          animationDurationUpdate: 220,
           symbol: 'circle',
           symbolSize: 6,
           data: [
@@ -302,24 +374,62 @@ watch(
   { deep: false }
 )
 
+watch(
+  () => props.collapsed,
+  (isCollapsed) => {
+    if (!isCollapsed) {
+      nextTick(() => {
+        if (resizeTimer) clearTimeout(resizeTimer)
+        resizeTimer = setTimeout(() => {
+          handleResize()
+          renderLineChart()
+          renderRadarChart()
+        }, 260)
+      })
+    }
+  }
+)
+
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
+  if (resizeTimer) clearTimeout(resizeTimer)
   lineChart?.dispose()
   radarChart?.dispose()
 })
 </script>
 
 <style scoped>
-.left-panel {
+.left-panel-wrapper {
   position: fixed;
   top: 84px;
   left: 16px;
   bottom: 106px;
-  width: 332px;
   z-index: 15;
+  pointer-events: none;
+}
+
+.left-expand-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.left-panel {
+  width: 332px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  pointer-events: none;
+  transform: translateX(0);
+  opacity: 1;
+  transition: transform 240ms ease-out, opacity 220ms ease-out;
+}
+
+.left-panel.is-collapsed {
+  transform: translateX(-115%);
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
@@ -332,10 +442,14 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.is-collapsed .chart-card {
+  pointer-events: none;
+}
+
 .chart-box {
   width: 100%;
   flex: 1;
-  min-height: 155px;
+  min-height: 145px;
 }
 
 .radar-metrics-strip {
@@ -379,7 +493,17 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1100px) {
   .left-panel {
-    width: 280px;
+    width: 284px;
+  }
+}
+
+@media (max-width: 768px) {
+  .left-panel-wrapper {
+    top: 78px;
+    bottom: 72px;
+  }
+  .left-panel {
+    width: min(300px, calc(100vw - 32px));
   }
 }
 </style>

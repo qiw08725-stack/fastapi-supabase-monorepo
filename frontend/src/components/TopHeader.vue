@@ -29,8 +29,13 @@
       </div>
 
       <!-- 重置视角按钮 -->
-      <button type="button" class="reset-view-btn" @click="$emit('reset-camera')">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+      <button
+        type="button"
+        class="reset-view-btn"
+        title="平滑恢复默认 3D 视角"
+        @click="$emit('reset-camera')"
+      >
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
           <path d="M3 3v5h5" />
         </svg>
@@ -92,13 +97,14 @@ const statusText = computed(() => {
   top: 14px;
   left: 16px;
   right: 16px;
-  height: 58px;
+  min-height: 60px;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
-  background: linear-gradient(90deg, rgba(6, 16, 34, 0.86), rgba(8, 22, 46, 0.76), rgba(6, 16, 34, 0.86));
+  gap: 14px;
+  padding: 6px 18px;
+  background: linear-gradient(90deg, rgba(6, 16, 34, 0.88), rgba(8, 22, 46, 0.78), rgba(6, 16, 34, 0.88));
 }
 
 .brand-group {
@@ -161,7 +167,7 @@ const statusText = computed(() => {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
@@ -169,9 +175,9 @@ const statusText = computed(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(56, 189, 248, 0.18);
-  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 11px;
   padding: 4px 6px 4px 10px;
 }
 
@@ -179,66 +185,90 @@ const statusText = computed(() => {
   font-size: 11px;
   color: #94a3b8;
   margin-right: 2px;
+  white-space: nowrap;
 }
 
 .scenario-btn {
+  height: 34px;
+  padding: 0 13px;
   border: 1px solid transparent;
   background: transparent;
   color: #cbd5e1;
   font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 7px;
+  font-weight: 500;
+  border-radius: 8px;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background var(--transition-ui), border-color var(--transition-ui),
+    color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
 }
 
 .scenario-btn:hover {
   color: #ffffff;
-  background: rgba(56, 189, 248, 0.15);
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.42);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.22);
+}
+
+.scenario-btn:active {
+  transform: scale(0.96);
 }
 
 .scenario-btn.active {
   color: #020617;
-  font-weight: 600;
+  font-weight: 700;
   background: linear-gradient(90deg, #38bdf8, #2dd4bf);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  border-color: rgba(224, 242, 254, 0.5);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
 }
 
 .reset-view-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 11px;
+  height: 36px;
+  padding: 0 14px;
   font-size: 12px;
+  font-weight: 600;
   color: #e0f2fe;
-  background: rgba(14, 116, 144, 0.28);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  border-radius: 9px;
+  background: rgba(14, 116, 144, 0.32);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 10px;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background var(--transition-ui), border-color var(--transition-ui),
+    color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
 }
 
 .reset-view-btn:hover {
+  color: #ffffff;
   background: rgba(56, 189, 248, 0.28);
   border-color: #7dd3fc;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.38);
+}
+
+.reset-view-btn:active {
+  transform: scale(0.96);
 }
 
 .status-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 11px;
+  height: 34px;
+  padding: 0 12px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
   border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .status-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  flex-shrink: 0;
   animation: dotBlink 1.6s ease-in-out infinite;
 }
 
@@ -303,13 +333,53 @@ const statusText = computed(() => {
   }
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .system-subtitle,
   .switcher-label {
     display: none;
   }
   .system-title {
     font-size: 15px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .top-header {
+    padding: 6px 12px;
+    gap: 8px;
+  }
+  .scenario-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+  .reset-view-btn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+  .status-pill {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 768px) {
+  .top-header {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+  .brand-group {
+    flex: 1 1 100%;
+  }
+  .system-title {
+    font-size: 14px;
+  }
+  .header-actions {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
   }
 }
 </style>

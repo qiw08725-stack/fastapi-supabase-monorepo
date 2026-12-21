@@ -1,8 +1,15 @@
 <template>
   <div ref="containerRef" class="scene-container">
-    <!-- 左下角图例悬浮条（热力着色开启时展示） -->
+    <!-- 左下角图例悬浮条（热力着色开启时展示，随面板折叠自适应贴边） -->
     <transition name="fade">
-      <div v-if="showHeatmap" class="heatmap-legend glass-panel">
+      <div
+        v-if="showHeatmap"
+        class="heatmap-legend glass-panel"
+        :class="{
+          'legend-left-collapsed': leftCollapsed,
+          'legend-bottom-collapsed': bottomCollapsed
+        }"
+      >
         <span class="legend-title">污染物浓度 (mg/L)</span>
         <div class="legend-bar"></div>
         <div class="legend-ticks">
@@ -26,7 +33,11 @@ import {
   TERRAIN_CONFIG,
   sampleTerrainElevation
 } from '@/services/waterModelApi'
-import { waterFragmentShader, waterVertexShader } from '@/three/waterShaders'
+import {
+  WATER_WAVE_CONFIG,
+  waterFragmentShader,
+  waterVertexShader
+} from '@/three/waterShaders'
 
 const props = defineProps({
   waterLevelMatrix: {
@@ -42,6 +53,14 @@ const props = defineProps({
     default: true
   },
   showWireframe: {
+    type: Boolean,
+    default: false
+  },
+  leftCollapsed: {
+    type: Boolean,
+    default: false
+  },
+  bottomCollapsed: {
     type: Boolean,
     default: false
   }
@@ -66,10 +85,16 @@ let terrainWireframeMesh = null
 let outletRingMesh = null
 let outletBeamMesh = null
 
-// 相机默认视角与平滑重置状态
+// 相机默认视角与平滑重置状态（基于真实 delta 秒数插值）
 const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 46, 56)
 const DEFAULT_CAMERA_TARGET = new THREE.Vector3(0, 2.5, 2)
+const CAMERA_RESET_DURATION = 0.65
 let cameraResetAnim = null
+let elapsedTime = 0
+
+function cancelCameraReset() {
+  cameraResetAnim = null
+}
 
 /**
  * 根据高程生成自然地形渐变色：
@@ -258,6 +283,10 @@ function createWaterLayer(terrainHeights) {
     uConcentrationTex: { value: concentrationTex },
     uMinWaterLevel: { value: minWaterLevel },
     uMaxWaterLevel: { value: maxWaterLevel },
+    uWaveAmplitude: { value: WATER_WAVE_CONFIG.waveAmplitude },
+    uWaveSpeed: { value: WATER_WAVE_CONFIG.waveSpeed },
+    uWaveFrequency: { value: WATER_WAVE_CONFIG.waveFrequency },
+    uNormalStrength: { value: WATER_WAVE_CONFIG.normalStrength },
     uShowHeatmap: { value: props.showHeatmap ? 1.0 : 0.0 },
     uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() }
   }
@@ -317,7 +346,8 @@ function resetCamera() {
   cameraResetAnim = {
     startPos: camera.position.clone(),
     startTarget: controls.target.clone(),
-    progress: 0
+    elapsed: 0,
+    duration: CAMERA_RESET_DURATION
   }
 }
 
@@ -360,6 +390,7 @@ function initScene() {
   controls.maxPolarAngle = Math.PI * 0.46
   controls.minDistance = 24
   controls.maxDistance = 135
+  controls.addEventListener('start', cancelCameraReset)
   controls.update()
 
   // 环境光 + 半球光 + 方向光增强地形与水面立体层次
@@ -382,32 +413,36 @@ function initScene() {
   createOutletBeacon()
 
   clock = new THREE.Clock()
+  elapsedTime = 0
 
   const animate = () => {
     animationFrameId = requestAnimationFrame(animate)
-    const elapsed = clock.getElapsedTime()
+    // 始终按真实 delta 递增，与时间轴播放/暂停完全解耦
+    const delta = Math.min(clock.getDelta(), 0.05)
+    elapsedTime += delta
 
     if (waterUniforms) {
-      waterUniforms.uTime.value = elapsed
+      waterUniforms.uTime.value = elapsedTime
     }
 
     // 排污口信标脉冲呼吸动效
     if (outletRingMesh) {
-      const pulse = 1 + 0.35 * Math.sin(elapsed * 3.2)
+      const pulse = 1 + 0.35 * Math.sin(elapsedTime * 3.2)
       outletRingMesh.scale.set(pulse, pulse, 1)
-      outletRingMesh.material.opacity = 0.45 + 0.4 * (0.5 + 0.5 * Math.cos(elapsed * 3.2))
+      outletRingMesh.material.opacity = 0.45 + 0.4 * (0.5 + 0.5 * Math.cos(elapsedTime * 3.2))
     }
     if (outletBeamMesh) {
-      outletBeamMesh.material.opacity = 0.32 + 0.18 * Math.sin(elapsed * 2.4)
+      outletBeamMesh.material.opacity = 0.32 + 0.18 * Math.sin(elapsedTime * 2.4)
     }
 
-    // 平滑相机复位动画
+    // 平滑相机复位动画（0.65s 三次缓出，拖拽可随时打断）
     if (cameraResetAnim) {
-      cameraResetAnim.progress = Math.min(1, cameraResetAnim.progress + 0.065)
-      const ease = 1 - Math.pow(1 - cameraResetAnim.progress, 3)
+      cameraResetAnim.elapsed += delta
+      const progress = Math.min(1, cameraResetAnim.elapsed / cameraResetAnim.duration)
+      const ease = 1 - Math.pow(1 - progress, 3)
       camera.position.lerpVectors(cameraResetAnim.startPos, DEFAULT_CAMERA_POS, ease)
       controls.target.lerpVectors(cameraResetAnim.startTarget, DEFAULT_CAMERA_TARGET, ease)
-      if (cameraResetAnim.progress >= 1) {
+      if (progress >= 1) {
         cameraResetAnim = null
       }
     }
@@ -454,7 +489,10 @@ onBeforeUnmount(() => {
   if (animationFrameId !== null) {
     cancelAnimationFrame(animationFrameId)
   }
-  if (controls) controls.dispose()
+  if (controls) {
+    controls.removeEventListener('start', cancelCameraReset)
+    controls.dispose()
+  }
   if (waterLevelTex) waterLevelTex.dispose()
   if (concentrationTex) concentrationTex.dispose()
   if (renderer) {
@@ -487,6 +525,15 @@ onBeforeUnmount(() => {
   padding: 8px 12px;
   width: 210px;
   pointer-events: none;
+  transition: left 240ms ease-out, bottom 240ms ease-out, opacity 220ms ease-out;
+}
+
+.heatmap-legend.legend-left-collapsed {
+  left: 16px;
+}
+
+.heatmap-legend.legend-bottom-collapsed {
+  bottom: 72px;
 }
 
 .legend-title {
@@ -532,8 +579,23 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1100px) {
   .heatmap-legend {
-    left: 20px;
-    bottom: 132px;
+    left: 308px;
+    bottom: 108px;
+  }
+  .heatmap-legend.legend-left-collapsed {
+    left: 16px;
+  }
+  .heatmap-legend.legend-bottom-collapsed {
+    bottom: 72px;
+  }
+}
+
+@media (max-width: 1024px), (max-height: 680px) {
+  .heatmap-legend {
+    left: 16px;
+    bottom: 72px;
+    width: 186px;
+    padding: 7px 10px;
   }
 }
 </style>

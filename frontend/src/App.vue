@@ -7,6 +7,8 @@
       :concentration-matrix="simulation.concentrationMatrix"
       :show-heatmap="showHeatmap"
       :show-wireframe="showWireframe"
+      :left-collapsed="leftCollapsed"
+      :bottom-collapsed="bottomCollapsed"
     />
 
     <!-- 顶部悬浮标题栏、预设场景切换与状态指示 -->
@@ -19,20 +21,24 @@
       @reset-camera="handleResetCamera"
     />
 
-    <!-- 左侧悬浮毛玻璃面板：水位过程线 + 水质雷达图 -->
+    <!-- 左侧悬浮毛玻璃面板：水位过程线 + 水质雷达图（支持折叠） -->
     <LeftAnalyticsPanel
-      :time-series="simulation.timeSeries"
-      :time-step="timeStep"
-      :radar-data="simulation.radarData"
+      :time-series="chartState.timeSeries"
+      :time-step="chartState.timeStep"
+      :radar-data="chartState.radarData"
+      :collapsed="leftCollapsed"
+      @toggle-collapse="leftCollapsed = !leftCollapsed"
     />
 
-    <!-- 右侧悬浮毛玻璃面板：核心指标卡片 + 超标预警滚动列表 -->
+    <!-- 右侧悬浮毛玻璃面板：核心指标卡片 + 超标预警滚动列表（支持折叠） -->
     <RightMonitorPanel
       :stats="simulation.stats"
       :alerts="simulation.alerts"
+      :collapsed="rightCollapsed"
+      @toggle-collapse="rightCollapsed = !rightCollapsed"
     />
 
-    <!-- 底部悬浮控制条：参数滑块 + 时间轴播放 + 图层开关 -->
+    <!-- 底部悬浮控制条：参数滑块 + 时间轴播放 + 图层开关（支持折叠为紧凑条） -->
     <BottomControlBar
       :rainfall="rainfall"
       :pollution="pollution"
@@ -40,6 +46,7 @@
       :is-playing="isPlaying"
       :show-heatmap="showHeatmap"
       :show-wireframe="showWireframe"
+      :collapsed="bottomCollapsed"
       @update:rainfall="onRainfallChange"
       @update:pollution="onPollutionChange"
       @update:time-step="onTimeStepChange"
@@ -47,12 +54,13 @@
       @update:show-wireframe="showWireframe = $event"
       @toggle-play="togglePlay"
       @reset-params="handleResetParams"
+      @toggle-collapse="bottomCollapsed = !bottomCollapsed"
     />
   </main>
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref, shallowRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import WaterScene3D from '@/components/WaterScene3D.vue'
 import TopHeader from '@/components/TopHeader.vue'
 import LeftAnalyticsPanel from '@/components/LeftAnalyticsPanel.vue'
@@ -63,7 +71,28 @@ import {
   PRESET_SCENARIOS,
   predictWaterField
 } from '@/services/waterModelApi'
-import { debounce } from '@/utils/debounce'
+import { debounce, throttle } from '@/utils/debounce'
+
+/* ================== 可调交互与响应式常量 ================== */
+/** 自动播放推进速度（小时/秒），建议 0.6 ~ 0.8 */
+const PLAYBACK_HOURS_PER_SEC = 0.7
+/** 3D 水体 DataTexture 与核心统计更新节流间隔（ms），保证拖动跟手 */
+const WATER_FIELD_THROTTLE_MS = 40
+/** 手动拖动滑块时 ECharts 图表重绘防抖间隔（ms） */
+const CHART_DEBOUNCE_MS = 135
+/** 自动播放时 ECharts 高亮游标与雷达图节流间隔（ms） */
+const PLAYBACK_CHART_THROTTLE_MS = 120
+/** 小屏自动折叠断点（宽度 / 高度） */
+const COMPACT_WIDTH_BREAKPOINT = 1024
+const COMPACT_HEIGHT_BREAKPOINT = 680
+
+function isCompactViewport() {
+  if (typeof window === 'undefined') return false
+  return (
+    window.innerWidth <= COMPACT_WIDTH_BREAKPOINT ||
+    window.innerHeight <= COMPACT_HEIGHT_BREAKPOINT
+  )
+}
 
 const sceneRef = ref(null)
 
@@ -78,53 +107,125 @@ const showWireframe = ref(false)
 const isPlaying = ref(false)
 const activeScenarioId = ref('')
 
-// 使用 shallowRef 保存包含大 Float32Array 矩阵的预测结果，避免深层响应式代理造成性能损耗
-const simulation = shallowRef(
-  predictWaterField({
-    rainfall: rainfall.value,
-    pollution: pollution.value,
-    timeStep: timeStep.value
-  })
-)
+// 面板折叠状态（小屏或矮窗口默认折叠，宽屏默认展开）
+let lastCompactState = isCompactViewport()
+const leftCollapsed = ref(lastCompactState)
+const rightCollapsed = ref(lastCompactState)
+const bottomCollapsed = ref(lastCompactState)
 
-function runPredictionImmediate() {
-  simulation.value = predictWaterField({
+// 初始化预测结果
+const initialResult = predictWaterField({
+  rainfall: rainfall.value,
+  pollution: pollution.value,
+  timeStep: timeStep.value
+})
+
+// 3D 水场与右侧 KPI 数据（高频节流更新）
+const simulation = shallowRef(initialResult)
+
+// 左侧 ECharts 图表数据（与 3D 解耦，防抖/较低频率节流更新）
+const chartState = shallowRef({
+  timeSeries: initialResult.timeSeries,
+  radarData: initialResult.radarData,
+  timeStep: timeStep.value
+})
+
+function syncWaterField() {
+  const result = predictWaterField({
     rainfall: rainfall.value,
     pollution: pollution.value,
     timeStep: timeStep.value
   })
+  simulation.value = result
+  return result
 }
 
-// 150ms 防抖处理：滑块高频拖动时同步更新 DataTexture 与 ECharts 图表，避免卡顿
-const runPredictionDebounced = debounce(runPredictionImmediate, 150)
+function syncChartsFromResult(result) {
+  chartState.value = {
+    timeSeries: result.timeSeries,
+    radarData: result.radarData,
+    timeStep: timeStep.value
+  }
+}
+
+function runAllImmediate() {
+  const result = syncWaterField()
+  syncChartsFromResult(result)
+}
+
+const updateWaterFieldThrottled = throttle(() => {
+  syncWaterField()
+}, WATER_FIELD_THROTTLE_MS)
+
+const updateChartsDebounced = debounce(() => {
+  syncChartsFromResult(simulation.value)
+}, CHART_DEBOUNCE_MS)
+
+const updatePlaybackChartsThrottled = throttle(() => {
+  syncChartsFromResult(simulation.value)
+}, PLAYBACK_CHART_THROTTLE_MS)
+
+function cancelPendingUpdates() {
+  updateWaterFieldThrottled.cancel()
+  updateChartsDebounced.cancel()
+  updatePlaybackChartsThrottled.cancel()
+}
 
 function onRainfallChange(val) {
   rainfall.value = val
   activeScenarioId.value = ''
-  runPredictionDebounced()
+  updateWaterFieldThrottled()
+  updateChartsDebounced()
 }
 
 function onPollutionChange(val) {
   pollution.value = val
   activeScenarioId.value = ''
-  runPredictionDebounced()
+  updateWaterFieldThrottled()
+  updateChartsDebounced()
 }
 
 function onTimeStepChange(val) {
   timeStep.value = val
   activeScenarioId.value = ''
-  runPredictionDebounced()
+  updateWaterFieldThrottled()
+  updateChartsDebounced()
 }
 
-// 时间轴自动推演播放控制
-let playTimer = null
+// 连续浮点时间轴自动循环播放（requestAnimationFrame）
+let playRafId = null
+let lastFrameTime = 0
+
+function playbackLoop(now) {
+  if (!isPlaying.value) return
+
+  const dt = Math.min(Math.max(0, (now - lastFrameTime) / 1000), 0.1)
+  lastFrameTime = now
+
+  const next = timeStep.value + dt * PLAYBACK_HOURS_PER_SEC
+  if (next >= 24) {
+    // 到达 24h 自动干净切回 0h，保持播放态持续循环
+    timeStep.value = 0
+    cancelPendingUpdates()
+    runAllImmediate()
+  } else {
+    timeStep.value = next
+    updateWaterFieldThrottled()
+    updatePlaybackChartsThrottled()
+  }
+
+  playRafId = requestAnimationFrame(playbackLoop)
+}
 
 function stopPlay() {
   isPlaying.value = false
-  if (playTimer !== null) {
-    clearInterval(playTimer)
-    playTimer = null
+  if (playRafId !== null) {
+    cancelAnimationFrame(playRafId)
+    playRafId = null
   }
+  updateWaterFieldThrottled.flush()
+  updatePlaybackChartsThrottled.cancel()
+  syncChartsFromResult(simulation.value)
 }
 
 function togglePlay() {
@@ -133,55 +234,92 @@ function togglePlay() {
     return
   }
 
-  // 如果已在终点 24h，自动从 0h 重新开始演示
+  // 若恰好停在 24h 终点，点击播放立即从 0h 重新开始
   if (timeStep.value >= 24) {
     timeStep.value = 0
-    runPredictionImmediate()
+    cancelPendingUpdates()
+    runAllImmediate()
   }
 
   isPlaying.value = true
-  runPredictionDebounced.cancel()
-
-  playTimer = setInterval(() => {
-    const next = Number((timeStep.value + 0.5).toFixed(1))
-    if (next > 24) {
-      timeStep.value = 0
-    } else {
-      timeStep.value = next
-    }
-    runPredictionImmediate()
-  }, 320)
+  updateChartsDebounced.cancel()
+  lastFrameTime = performance.now()
+  playRafId = requestAnimationFrame(playbackLoop)
 }
 
 function handleSelectScenario(scenario) {
   stopPlay()
-  runPredictionDebounced.cancel()
+  cancelPendingUpdates()
   activeScenarioId.value = scenario.id
   rainfall.value = scenario.params.rainfall
   pollution.value = scenario.params.pollution
   timeStep.value = scenario.params.timeStep
-  runPredictionImmediate()
+  runAllImmediate()
 }
 
 function handleResetParams() {
   stopPlay()
-  runPredictionDebounced.cancel()
+  cancelPendingUpdates()
   activeScenarioId.value = ''
   rainfall.value = DEFAULT_PARAMS.rainfall
   pollution.value = DEFAULT_PARAMS.pollution
   timeStep.value = DEFAULT_PARAMS.timeStep
   showHeatmap.value = true
   showWireframe.value = false
-  runPredictionImmediate()
+  runAllImmediate()
 }
 
 function handleResetCamera() {
   sceneRef.value?.resetCamera()
 }
 
+function handleWindowResize() {
+  const compact = isCompactViewport()
+  if (compact !== lastCompactState) {
+    lastCompactState = compact
+    leftCollapsed.value = compact
+    rightCollapsed.value = compact
+    bottomCollapsed.value = compact
+  }
+}
+
+function handleKeyDown(event) {
+  if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    return
+  }
+
+  const active = document.activeElement
+  if (active) {
+    const tag = active.tagName
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      tag === 'BUTTON' ||
+      tag === 'A' ||
+      active.isContentEditable
+    ) {
+      return
+    }
+  }
+
+  event.preventDefault()
+  togglePlay()
+}
+
+onMounted(() => {
+  window.addEventListener('resize', handleWindowResize)
+  window.addEventListener('keydown', handleKeyDown)
+})
+
 onBeforeUnmount(() => {
-  stopPlay()
-  runPredictionDebounced.cancel()
+  window.removeEventListener('resize', handleWindowResize)
+  window.removeEventListener('keydown', handleKeyDown)
+  if (playRafId !== null) {
+    cancelAnimationFrame(playRafId)
+    playRafId = null
+  }
+  cancelPendingUpdates()
 })
 </script>
 

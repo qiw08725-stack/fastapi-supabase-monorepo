@@ -278,7 +278,10 @@ function buildRadarData(rainfall, pollution, timeStep, stats) {
  */
 function buildAlerts(stats, radarRaw, timeStep) {
   const alerts = []
-  const timeLabel = `T+${String(Math.round(timeStep)).padStart(2, '0')}:00`
+  const totalMins = Math.round(Math.max(0, Math.min(24, timeStep)) * 60)
+  const hh = Math.floor(totalMins / 60)
+  const mm = totalMins % 60
+  const timeLabel = `T+${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
 
   if (stats.maxDepth >= 5.2) {
     alerts.push({

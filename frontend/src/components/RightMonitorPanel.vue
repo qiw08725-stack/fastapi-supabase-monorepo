@@ -1,93 +1,130 @@
 <template>
-  <aside class="right-panel">
-    <!-- 核心关键指标数字卡片 -->
-    <section class="glass-panel kpi-panel">
-      <div class="panel-header">
-        <span class="panel-title">核心水文与污染指标</span>
-        <span class="panel-badge">实时网格统计</span>
-      </div>
+  <div class="right-panel-wrapper">
+    <!-- 折叠态：边缘展开按钮 -->
+    <button
+      v-if="collapsed"
+      type="button"
+      class="panel-expand-pill right-expand-pill"
+      aria-label="展开右侧监测面板"
+      @click="$emit('toggle-collapse')"
+    >
+      <span
+        v-if="warningCount > 0"
+        class="expand-alert-dot"
+        :class="hasCritical ? 'dot-critical' : 'dot-warning'"
+        aria-hidden="true"
+      ></span>
+      <span>展开监测</span>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path d="M15 18l-6-6 6-6" />
+      </svg>
+    </button>
 
-      <div class="kpi-grid">
-        <div class="kpi-card" :class="depthTone">
-          <div class="kpi-label">当前最大水深</div>
-          <div class="kpi-value-row">
-            <span class="kpi-value">{{ stats.maxDepth.toFixed(2) }}</span>
-            <span class="kpi-unit">m</span>
+    <!-- 展开态：毛玻璃监测面板 -->
+    <aside class="right-panel" :class="{ 'is-collapsed': collapsed }" :aria-hidden="collapsed">
+      <!-- 核心关键指标数字卡片 -->
+      <section class="glass-panel kpi-panel">
+        <div class="panel-header">
+          <span class="panel-title">核心水文与污染指标</span>
+          <div class="panel-header-actions">
+            <span class="panel-badge">实时统计</span>
+            <button
+              type="button"
+              class="panel-collapse-btn"
+              title="收起右侧面板"
+              aria-label="收起右侧面板"
+              @click="$emit('toggle-collapse')"
+            >
+              <span>收起</span>
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
           </div>
-          <div class="kpi-sub">平均水位高程 {{ stats.avgWaterLevel.toFixed(2) }} m</div>
         </div>
 
-        <div class="kpi-card" :class="submergedTone">
-          <div class="kpi-label">淹没面积占比</div>
-          <div class="kpi-value-row">
-            <span class="kpi-value">{{ stats.submergedRatio.toFixed(1) }}</span>
-            <span class="kpi-unit">%</span>
+        <div class="kpi-grid">
+          <div class="kpi-card" :class="depthTone">
+            <div class="kpi-label">当前最大水深</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value">{{ stats.maxDepth.toFixed(2) }}</span>
+              <span class="kpi-unit">m</span>
+            </div>
+            <div class="kpi-sub">平均水位高程 {{ stats.avgWaterLevel.toFixed(2) }} m</div>
           </div>
-          <div class="progress-track">
-            <div
-              class="progress-fill"
-              :style="{ width: `${Math.min(100, stats.submergedRatio)}%` }"
-            ></div>
-          </div>
-        </div>
 
-        <div class="kpi-card full-row" :class="concTone">
-          <div class="kpi-row-split">
-            <div>
-              <div class="kpi-label">最高污染物浓度</div>
-              <div class="kpi-value-row">
-                <span class="kpi-value">{{ stats.maxConcentration.toFixed(1) }}</span>
-                <span class="kpi-unit">mg/L</span>
+          <div class="kpi-card" :class="submergedTone">
+            <div class="kpi-label">淹没面积占比</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value">{{ stats.submergedRatio.toFixed(1) }}</span>
+              <span class="kpi-unit">%</span>
+            </div>
+            <div class="progress-track">
+              <div
+                class="progress-fill"
+                :style="{ width: `${Math.min(100, stats.submergedRatio)}%` }"
+              ></div>
+            </div>
+          </div>
+
+          <div class="kpi-card full-row" :class="concTone">
+            <div class="kpi-row-split">
+              <div>
+                <div class="kpi-label">最高污染物浓度</div>
+                <div class="kpi-value-row">
+                  <span class="kpi-value">{{ stats.maxConcentration.toFixed(1) }}</span>
+                  <span class="kpi-unit">mg/L</span>
+                </div>
+              </div>
+              <div class="kpi-side-stat">
+                <span class="side-label">超标污染覆盖</span>
+                <span class="side-val">{{ stats.pollutedAreaRatio.toFixed(1) }}%</span>
               </div>
             </div>
-            <div class="kpi-side-stat">
-              <span class="side-label">超标污染覆盖</span>
-              <span class="side-val">{{ stats.pollutedAreaRatio.toFixed(1) }}%</span>
+            <div class="progress-track conc-track">
+              <div
+                class="progress-fill conc-fill"
+                :style="{ width: `${Math.min(100, (stats.maxConcentration / 85) * 100)}%` }"
+              ></div>
             </div>
           </div>
-          <div class="progress-track conc-track">
-            <div
-              class="progress-fill conc-fill"
-              :style="{ width: `${Math.min(100, (stats.maxConcentration / 85) * 100)}%` }"
-            ></div>
-          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- 超标预警滚动列表 -->
-    <section class="glass-panel alerts-panel">
-      <div class="panel-header">
-        <span class="panel-title">超标预警监测动态</span>
-        <span class="panel-badge" :class="alertBadgeClass">
-          {{ warningCount > 0 ? `${warningCount} 项预警` : '状态正常' }}
-        </span>
-      </div>
+      <!-- 超标预警滚动列表 -->
+      <section class="glass-panel alerts-panel">
+        <div class="panel-header">
+          <span class="panel-title">超标预警监测动态</span>
+          <span class="panel-badge" :class="alertBadgeClass">
+            {{ warningCount > 0 ? `${warningCount} 项预警` : '状态正常' }}
+          </span>
+        </div>
 
-      <div class="alerts-scroll">
-        <article
-          v-for="alert in alerts"
-          :key="alert.id"
-          class="alert-item"
-          :class="`level-${alert.level}`"
-        >
-          <div class="alert-top">
-            <span class="alert-tag">
-              {{ alert.level === 'critical' ? '严重超标' : alert.level === 'warning' ? '超标预警' : '运行正常' }}
-            </span>
-            <span class="alert-metric">{{ alert.metric }}</span>
-            <span class="alert-time">{{ alert.time }}</span>
-          </div>
-          <div class="alert-values">
-            <span>监测值：<strong>{{ alert.value }}</strong></span>
-            <span>阈值：{{ alert.threshold }}</span>
-          </div>
-          <p class="alert-msg">{{ alert.message }}</p>
-          <div class="alert-loc">位置：{{ alert.location }}</div>
-        </article>
-      </div>
-    </section>
-  </aside>
+        <div class="alerts-scroll">
+          <article
+            v-for="alert in alerts"
+            :key="alert.id"
+            class="alert-item"
+            :class="`level-${alert.level}`"
+          >
+            <div class="alert-top">
+              <span class="alert-tag">
+                {{ alert.level === 'critical' ? '严重超标' : alert.level === 'warning' ? '超标预警' : '运行正常' }}
+              </span>
+              <span class="alert-metric">{{ alert.metric }}</span>
+              <span class="alert-time">{{ alert.time }}</span>
+            </div>
+            <div class="alert-values">
+              <span>监测值：<strong>{{ alert.value }}</strong></span>
+              <span>阈值：{{ alert.threshold }}</span>
+            </div>
+            <p class="alert-msg">{{ alert.message }}</p>
+            <div class="alert-loc">位置：{{ alert.location }}</div>
+          </article>
+        </div>
+      </section>
+    </aside>
+  </div>
 </template>
 
 <script setup>
@@ -101,8 +138,14 @@ const props = defineProps({
   alerts: {
     type: Array,
     required: true
+  },
+  collapsed: {
+    type: Boolean,
+    default: false
   }
 })
+
+defineEmits(['toggle-collapse'])
 
 const depthTone = computed(() => {
   if (props.stats.maxDepth >= 5.2) return 'tone-critical'
@@ -126,24 +169,63 @@ const warningCount = computed(
   () => props.alerts.filter((a) => a.level === 'critical' || a.level === 'warning').length
 )
 
+const hasCritical = computed(() => props.alerts.some((a) => a.level === 'critical'))
+
 const alertBadgeClass = computed(() => {
-  if (props.alerts.some((a) => a.level === 'critical')) return 'badge-critical'
+  if (hasCritical.value) return 'badge-critical'
   if (warningCount.value > 0) return 'badge-warning'
   return ''
 })
 </script>
 
 <style scoped>
-.right-panel {
+.right-panel-wrapper {
   position: fixed;
   top: 84px;
   right: 16px;
   bottom: 106px;
-  width: 332px;
   z-index: 15;
+  pointer-events: none;
+}
+
+.right-expand-pill {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.expand-alert-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dot-warning {
+  background: #fbbf24;
+  box-shadow: 0 0 8px #fbbf24;
+}
+
+.dot-critical {
+  background: #ef4444;
+  box-shadow: 0 0 10px #ef4444;
+}
+
+.right-panel {
+  width: 332px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  pointer-events: none;
+  transform: translateX(0);
+  opacity: 1;
+  transition: transform 240ms ease-out, opacity 220ms ease-out;
+}
+
+.right-panel.is-collapsed {
+  transform: translateX(115%);
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
@@ -151,6 +233,11 @@ const alertBadgeClass = computed(() => {
 .alerts-panel {
   pointer-events: auto;
   padding: 12px 14px;
+}
+
+.is-collapsed .kpi-panel,
+.is-collapsed .alerts-panel {
+  pointer-events: none;
 }
 
 .kpi-grid {
@@ -222,6 +309,7 @@ const alertBadgeClass = computed(() => {
   margin-top: 5px;
   font-size: 10px;
   color: #64748b;
+  font-variant-numeric: tabular-nums;
 }
 
 .kpi-row-split {
@@ -259,7 +347,7 @@ const alertBadgeClass = computed(() => {
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, #38bdf8, #2dd4bf);
-  transition: width 0.25s ease;
+  transition: width 160ms ease-out;
 }
 
 .conc-fill {
@@ -358,6 +446,7 @@ const alertBadgeClass = computed(() => {
   font-size: 11px;
   color: #94a3b8;
   margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .alert-values strong {
@@ -390,7 +479,17 @@ const alertBadgeClass = computed(() => {
 
 @media (max-width: 1100px) {
   .right-panel {
-    width: 280px;
+    width: 284px;
+  }
+}
+
+@media (max-width: 768px) {
+  .right-panel-wrapper {
+    top: 78px;
+    bottom: 72px;
+  }
+  .right-panel {
+    width: min(300px, calc(100vw - 32px));
   }
 }
 </style>

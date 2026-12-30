@@ -38,6 +38,12 @@
       @toggle-collapse="rightCollapsed = !rightCollapsed"
     />
 
+    <!-- 东海 DO 历史观测数据面板（可折叠） -->
+    <OceanDoPanel
+      :collapsed="oceanDoCollapsed"
+      @toggle-collapse="oceanDoCollapsed = !oceanDoCollapsed"
+    />
+
     <!-- 底部悬浮控制条：参数滑块 + 时间轴播放 + 图层开关（支持折叠为紧凑条） -->
     <BottomControlBar
       :rainfall="rainfall"
@@ -65,6 +71,7 @@ import WaterScene3D from '@/components/WaterScene3D.vue'
 import TopHeader from '@/components/TopHeader.vue'
 import LeftAnalyticsPanel from '@/components/LeftAnalyticsPanel.vue'
 import RightMonitorPanel from '@/components/RightMonitorPanel.vue'
+import OceanDoPanel from '@/components/OceanDoPanel.vue'
 import BottomControlBar from '@/components/BottomControlBar.vue'
 import {
   DEFAULT_PARAMS,
@@ -112,6 +119,8 @@ let lastCompactState = isCompactViewport()
 const leftCollapsed = ref(lastCompactState)
 const rightCollapsed = ref(lastCompactState)
 const bottomCollapsed = ref(lastCompactState)
+// 东海 DO 数据面板：宽屏默认展开，小屏自动折叠
+const oceanDoCollapsed = ref(lastCompactState)
 
 // 初始化预测结果
 const initialResult = predictWaterField({
@@ -280,6 +289,7 @@ function handleWindowResize() {
     leftCollapsed.value = compact
     rightCollapsed.value = compact
     bottomCollapsed.value = compact
+    oceanDoCollapsed.value = compact
   }
 }
 

@@ -1,0 +1,76 @@
+/**
+ * 东海溶解氧（DO）历史观测数据 API 服务层
+ * =========================================================================
+ * 调用后端 FastAPI 接口（/api/ocean-do/*），读取 RODCCS_DO2.nc 导入的
+ * 431 万条东海 DO 观测数据。
+ *
+ * 后端地址通过 VITE_API_BASE_URL 环境变量配置：
+ *   - 本地开发：http://127.0.0.1:8000
+ *   - 线上部署：https://fastapi-backend-p0bu.onrender.com
+ * =========================================================================
+ */
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+
+async function getJson(path) {
+  const url = `${API_BASE}${path}`
+  const resp = await fetch(url, { headers: { Accept: 'application/json' } })
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '')
+    throw new Error(`GET ${path} failed: ${resp.status} ${detail}`)
+  }
+  return resp.json()
+}
+
+/** 全局统计：总行数 + 各维度 min/max */
+export function fetchOceanDoStats() {
+  return getJson('/api/ocean-do/stats')
+}
+
+/** 按年份分组计数（用于柱状图） */
+export function fetchOceanDoYears() {
+  return getJson('/api/ocean-do/years')
+}
+
+/** 按数据源分组计数 */
+export function fetchOceanDoSources() {
+  return getJson('/api/ocean-do/sources')
+}
+
+/**
+ * 条件查询观测记录（分页）
+ * @param {{year?:number,min_depth?:number,max_depth?:number,
+ *          min_lon?:number,max_lon?:number,min_lat?:number,max_lat?:number,
+ *          limit?:number,offset?:number}} params
+ */
+export function queryOceanObservations(params = {}) {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null) qs.set(k, String(v))
+  }
+  const suffix = qs.toString()
+  return getJson(`/api/ocean-do/query${suffix ? `?${suffix}` : ''}`)
+}
+
+/**
+ * 空间网格聚合（用于热力图渲染）
+ * @param {{year?:number,grid_size?:number,min_depth?:number,max_depth?:number,limit?:number}} params
+ */
+export function fetchOceanDoHeatmap(params = {}) {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null) qs.set(k, String(v))
+  }
+  const suffix = qs.toString()
+  return getJson(`/api/ocean-do/heatmap${suffix ? `?${suffix}` : ''}`)
+}
+
+/** 数据源 ID → 名称映射（与 NetCDF 全局属性一致） */
+export const DATA_SOURCE_NAMES = {
+  1: 'Argo',
+  2: 'CCHDO',
+  3: 'NESSDC',
+  4: 'CoastDOM',
+  5: 'GLODAPv2',
+  6: 'R2R'
+}

@@ -78,6 +78,7 @@ import {
   PRESET_SCENARIOS,
   predictWaterField
 } from '@/services/waterModelApi'
+import { fetchDoInference } from '@/services/oceanDoApi'
 import { debounce, throttle } from '@/utils/debounce'
 
 /* ================== 可调交互与响应式常量 ================== */
@@ -108,6 +109,11 @@ const rainfall = ref(DEFAULT_PARAMS.rainfall)
 const pollution = ref(DEFAULT_PARAMS.pollution)
 const timeStep = ref(DEFAULT_PARAMS.timeStep)
 
+// 后端 XGBoost 反演的溶解氧预测 (mg/L)。null 时回退到本地经验公式。
+// 固定取东海陆架中心点（125°E, 28°N, 水深 30m 代表陆架观测）做预测。
+const doOverrideMgL = ref(null)
+const DO_INFER_POINT = { longitude: 125.0, latitude: 28.0, depth: 30.0 }
+
 // 图层开关与播放状态
 const showHeatmap = ref(true)
 const showWireframe = ref(false)
@@ -126,7 +132,8 @@ const oceanDoCollapsed = ref(lastCompactState)
 const initialResult = predictWaterField({
   rainfall: rainfall.value,
   pollution: pollution.value,
-  timeStep: timeStep.value
+  timeStep: timeStep.value,
+  doOverrideMgL: doOverrideMgL.value
 })
 
 // 3D 水场与右侧 KPI 数据（高频节流更新）
@@ -143,7 +150,8 @@ function syncWaterField() {
   const result = predictWaterField({
     rainfall: rainfall.value,
     pollution: pollution.value,
-    timeStep: timeStep.value
+    timeStep: timeStep.value,
+    doOverrideMgL: doOverrideMgL.value
   })
   simulation.value = result
   return result
@@ -160,6 +168,31 @@ function syncChartsFromResult(result) {
 function runAllImmediate() {
   const result = syncWaterField()
   syncChartsFromResult(result)
+}
+
+/**
+ * 异步调用后端 XGBoost 反演接口，用真实 ML 预测值覆盖本地经验公式的 DO 指标。
+ * 模型输入（经纬度/深度/月份/年份）不随滑块参数变化，故仅在挂载时拉取一次；
+ * 请求失败时静默回退到本地经验公式（doOverrideMgL 保持 null）。
+ */
+async function refreshDoInference() {
+  const now = new Date()
+  try {
+    const { doValueMgL } = await fetchDoInference({
+      longitude: DO_INFER_POINT.longitude,
+      latitude: DO_INFER_POINT.latitude,
+      depth: DO_INFER_POINT.depth,
+      month: now.getMonth() + 1,
+      year: now.getFullYear()
+    })
+    doOverrideMgL.value = doValueMgL
+    // 拿到真实预测后刷新雷达图与告警（低频，不阻塞高频水场）
+    const result = syncWaterField()
+    syncChartsFromResult(result)
+  } catch (err) {
+    // 后端不可达：保留本地经验公式，不打断演示
+    console.warn('[DO inference] fallback to local formula:', err)
+  }
 }
 
 const updateWaterFieldThrottled = throttle(() => {
@@ -320,6 +353,8 @@ function handleKeyDown(event) {
 onMounted(() => {
   window.addEventListener('resize', handleWindowResize)
   window.addEventListener('keydown', handleKeyDown)
+  // 挂载后异步拉取 XGBoost DO 反演预测值，替换本地经验公式
+  refreshDoInference()
 })
 
 onBeforeUnmount(() => {

@@ -38,6 +38,44 @@ export function fetchOceanDoSources() {
 }
 
 /**
+ * 调用 XGBoost 反演模型预测指定点位的溶解氧浓度。
+ * 后端返回单位为 μmol/L，这里按 1 mg/L ≈ 31.25 μmol/L 换算回 mg/L，
+ * 以便与水质雷达图（mg/L 量纲、超标告警阈值）保持一致。
+ *
+ * @param {{longitude:number, latitude:number, depth:number,
+ *          month:number, year:number}} params
+ * @returns {Promise<{doValueMmol:number, doValueMgL:number, r2:number,
+ *          featureImportance:Object}>}
+ */
+export async function fetchDoInference({ longitude, latitude, depth, month, year }) {
+  const url = `${API_BASE}/api/v1/ocean-do/infer`
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ longitude, latitude, depth, month, year })
+  })
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '')
+    throw new Error(`POST /api/v1/ocean-do/infer failed: ${resp.status} ${detail}`)
+  }
+  const data = await resp.json()
+  const doValueMmol = Number(data.do_value)
+  // 溶解氧换算系数：1 mg/L = 1000 μmol/L ÷ 32 g/mol (O2 摩尔质量) = 31.25 μmol/L
+  const doValueMgL = Number((doValueMmol / 31.25).toFixed(2))
+  return {
+    doValueMmol,
+    doValueMgL,
+    r2: Number(data.r2) || 0,
+    featureImportance: data.feature_importance || {}
+  }
+}
+
+/** 模型元数据（评估指标、特征列、训练日期） */
+export function fetchDoModelInfo() {
+  return getJson('/api/v1/ocean-do/model-info')
+}
+
+/**
  * 条件查询观测记录（分页）
  * @param {{year?:number,min_depth?:number,max_depth?:number,
  *          min_lon?:number,max_lon?:number,min_lat?:number,max_lat?:number,

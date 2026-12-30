@@ -231,8 +231,17 @@ function buildTimeSeries(rainfall, pollution, terrainMatrix) {
 
 /**
  * 计算当前水域 5 项水质雷达指标（pH、溶解氧、氨氮、COD、总磷）
+ *
+ * 溶解氧优先采用后端 XGBoost 反演模型预测值（doOverrideMgL，单位 mg/L）；
+ * 当 ML 预测不可用（离线/请求失败）时，回退到本地经验公式估算。
+ *
+ * @param {number} rainfall
+ * @param {number} pollution
+ * @param {number} timeStep
+ * @param {Object} stats
+ * @param {number|null} [doOverrideMgL=null] - ML 模型预测的溶解氧（mg/L）
  */
-function buildRadarData(rainfall, pollution, timeStep, stats) {
+function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = null) {
   const polNorm = pollution / 100
   const rainNorm = rainfall / 100
   const tFactor = 0.35 + 0.65 * Math.min(1, timeStep / 12)
@@ -240,10 +249,16 @@ function buildRadarData(rainfall, pollution, timeStep, stats) {
 
   // pH：正常约 7.4，高排污略偏酸/偏碱波动
   const pH = Number((7.45 - 1.15 * polNorm * tFactor + 0.25 * rainNorm).toFixed(2))
-  // 溶解氧 (mg/L)：越高越好，排污消耗溶解氧，降雨复氧略有提升
-  const dissolvedOxygen = Number(
-    Math.max(1.8, Math.min(10.5, 8.6 - 4.8 * concFactor + 1.1 * rainNorm)).toFixed(2)
-  )
+  // 溶解氧 (mg/L)：优先使用 XGBoost 反演模型预测值；
+  // 离线回退时用经验公式：排污消耗溶解氧，降雨复氧略有提升。
+  let dissolvedOxygen
+  if (doOverrideMgL !== null && Number.isFinite(doOverrideMgL)) {
+    dissolvedOxygen = Number(Math.max(1.8, Math.min(14.0, doOverrideMgL)).toFixed(2))
+  } else {
+    dissolvedOxygen = Number(
+      Math.max(1.8, Math.min(10.5, 8.6 - 4.8 * concFactor + 1.1 * rainNorm)).toFixed(2)
+    )
+  }
   // 氨氮 (mg/L)：地表水 III 类限值 1.0 mg/L，V 类 2.0 mg/L
   const ammoniaNitrogen = Number((0.28 + 3.4 * polNorm * tFactor * (1 - 0.15 * rainNorm)).toFixed(2))
   // COD (mg/L)：地表水 III 类限值 20 mg/L，V 类 40 mg/L
@@ -439,6 +454,8 @@ function buildAlerts(stats, radarRaw, timeStep) {
  * @param {number} params.rainfall  - 降雨强度 (0 ~ 100 mm/h)
  * @param {number} params.pollution - 排污量 (0 ~ 100 %)
  * @param {number} params.timeStep  - 时间步 (0 ~ 24 h)
+ * @param {number|null} [params.doOverrideMgL] - 后端 XGBoost 反演的溶解氧预测 (mg/L)，
+ *   传入则替换雷达图 DO 指标；缺省/离线时回退到本地经验公式
  * @returns {{
  *   gridSize: number,
  *   waterLevelMatrix: Float32Array,
@@ -449,7 +466,7 @@ function buildAlerts(stats, radarRaw, timeStep) {
  *   alerts: Array
  * }}
  */
-export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8 } = {}) {
+export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8, doOverrideMgL = null } = {}) {
   const safeRain = Math.max(0, Math.min(100, Number(rainfall) || 0))
   const safePol = Math.max(0, Math.min(100, Number(pollution) || 0))
   const safeTime = Math.max(0, Math.min(24, Number(timeStep) || 0))
@@ -572,7 +589,7 @@ export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8 
   }
 
   const timeSeries = buildTimeSeries(safeRain, safePol, terrainMatrix)
-  const radarData = buildRadarData(safeRain, safePol, safeTime, stats)
+  const radarData = buildRadarData(safeRain, safePol, safeTime, stats, doOverrideMgL)
   const alerts = buildAlerts(stats, radarData.raw, safeTime)
 
   return {

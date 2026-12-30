@@ -38,13 +38,29 @@ def _load_model():
     if not MODEL_PATH.exists():
         raise HTTPException(
             status_code=503,
-            detail="Model file not found. Run scripts/train_do_model.py first.",
+            detail=f"Model file not found at {MODEL_PATH}. Run scripts/train_do_model.py first.",
         )
 
-    import xgboost as xgb
+    try:
+        import xgboost as xgb
 
-    _model = xgb.XGBRegressor()
-    _model.load_model(str(MODEL_PATH))
+        _model = xgb.XGBRegressor()
+        _model.load_model(str(MODEL_PATH))
+    except Exception as exc:  # noqa: BLE001 - surface the root cause for debugging
+        xgb_version = "unknown"
+        try:
+            import xgboost as _xgb
+
+            xgb_version = _xgb.__version__
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                f"Failed to load XGBoost model: {type(exc).__name__}: {exc}. "
+                f"xgboost version: {xgb_version}"
+            ),
+        ) from exc
 
     if META_PATH.exists():
         _metadata = json.loads(META_PATH.read_text())

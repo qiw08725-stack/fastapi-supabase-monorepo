@@ -43,6 +43,8 @@ Thumbs.db
 *.sqlite3
 *.db
 
-# ===== ML model artifacts (trained locally, not committed) =====
-backend/models/
+# ===== ML model artifacts =====
+# pylibs/ is a local pip --target install dir (not committed)
+# models/ contains the trained XGBoost model + metadata — committed so
+# Render can serve inference without re-training on the dyno.
 backend/pylibs/

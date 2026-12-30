@@ -42,3 +42,7 @@ Thumbs.db
 *.log
 *.sqlite3
 *.db
+
+# ===== ML model artifacts (trained locally, not committed) =====
+backend/models/
+backend/pylibs/

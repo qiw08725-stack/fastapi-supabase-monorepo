@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from .database import engine
-from .routers import items, notes, ocean_do
+from .routers import items, notes, ocean_do, do_infer
 
 app = FastAPI(title="FastAPI + Supabase Monorepo API", version="0.1.0")
 
@@ -40,6 +40,7 @@ app.add_middleware(
 app.include_router(items.router, prefix="/api")
 app.include_router(notes.router, prefix="/api")
 app.include_router(ocean_do.router, prefix="/api")
+app.include_router(do_infer.router, prefix="/api")
 
 
 @app.get("/")

@@ -109,3 +109,30 @@ class HeatmapPoint(BaseModel):
     latitude: float
     avg_do: float
     count: int
+
+
+# ---------------------------------------------------------------------------
+# DO Inversion (XGBoost ML model inference)
+# ---------------------------------------------------------------------------
+
+
+class DOInferRequest(BaseModel):
+    """Input for DO inversion inference.
+
+    All spatial/temporal features needed by the trained XGBoost model.
+    """
+
+    longitude: float
+    latitude: float
+    depth: float
+    month: int  # 1-12
+    year: int = 2020
+
+
+class DOInferResponse(BaseModel):
+    """Predicted DO concentration + model metadata."""
+
+    do_value: float  # μmol/L
+    model_type: str
+    r2: float
+    feature_importance: dict[str, float]

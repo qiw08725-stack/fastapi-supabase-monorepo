@@ -1,0 +1,45 @@
+{
+  "feature_columns": [
+    "longitude",
+    "latitude",
+    "depth",
+    "year",
+    "month_sin",
+    "month_cos",
+    "lon_lat_interaction",
+    "depth_squared"
+  ],
+  "train_rows": 43140,
+  "test_rows": 10786,
+  "results": [
+    {
+      "algorithm": "XGBoost",
+      "r2": 0.9631,
+      "rmse": 10.69,
+      "mae": 5.18,
+      "train_time_sec": 1.87
+    },
+    {
+      "algorithm": "RandomForest",
+      "r2": 0.9465,
+      "rmse": 12.87,
+      "mae": 5.79,
+      "train_time_sec": 6.29
+    },
+    {
+      "algorithm": "GradientBoosting",
+      "r2": 0.9451,
+      "rmse": 13.04,
+      "mae": 7.07,
+      "train_time_sec": 19.03
+    },
+    {
+      "algorithm": "LinearRegression",
+      "r2": 0.4127,
+      "rmse": 42.64,
+      "mae": 32.06,
+      "train_time_sec": 0.06
+    }
+  ],
+  "best": "XGBoost"
+}

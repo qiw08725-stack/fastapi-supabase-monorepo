@@ -48,3 +48,6 @@ Thumbs.db
 # models/ contains the trained XGBoost model + metadata — committed so
 # Render can serve inference without re-training on the dyno.
 backend/pylibs/
+# _sampled_data.csv is a local intermediate cache pulled from DB for plotting
+# scripts (EDA/SHAP) — regenerable, not committed.
+backend/models/_sampled_data.csv

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 东海溶解氧反演可视化 API 服务层
  * =========================================================================
  * 【当前阶段】
@@ -187,8 +187,10 @@ function computeBaseWaterLevel(rainfall, timeStep) {
  * @param {number|null} doOverrideMgL - 当前月份 XGBoost 反演 DO（mg/L）
  * @returns {Array<{month:number, doValue:number}>} 12 个月的 DO 曲线
  */
-function buildMonthlyDoSeries(timeStep, doOverrideMgL) {
-  const currentMonth = Math.min(12, Math.max(1, Math.floor(timeStep / 2) + 1))
+function buildMonthlyDoSeries(timeStep, doOverrideMgL, explicitMonth = null) {
+  const currentMonth = explicitMonth !== null && explicitMonth !== undefined
+    ? Math.min(12, Math.max(1, Math.round(Number(explicitMonth))))
+    : Math.min(12, Math.max(1, Math.floor(timeStep / 2) + 1))
 
   // 当前月锚定 XGBoost 真实反演值；离线回退用典型东海中值 7.0 mg/L
   const anchor =
@@ -224,7 +226,7 @@ function buildMonthlyDoSeries(timeStep, doOverrideMgL) {
  * @param {Object} stats
  * @param {number|null} [doOverrideMgL=null] - ML 模型预测的溶解氧（mg/L）
  */
-function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = null) {
+function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = null, explicitMonth = null) {
   const polNorm = pollution / 100
   const rainNorm = rainfall / 100
   const tFactor = 0.35 + 0.65 * Math.min(1, timeStep / 12)
@@ -242,11 +244,13 @@ function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = nu
   }
 
   // —— 雷达图维度改为真实 XGBoost 反演输入特征（不再使用 pH/氨氮/COD/总磷假数据）——
-  // 反演输入点：东海陆架中心 125°E, 28°N, 水深 30m，月份由 timeStep 映射
+  // 反演输入点：东海陆架中心 125°E, 28°N, 水深 30m，月份由显式传入或 timeStep 推导
   const inferLon = 125.0
   const inferLat = 28.0
   const inferDepth = 30.0
-  const inferMonth = Math.min(12, Math.max(1, Math.floor(timeStep / 2) + 1))
+  const inferMonth = explicitMonth !== null && explicitMonth !== undefined
+    ? explicitMonth
+    : Math.min(12, Math.max(1, Math.floor(timeStep / 2) + 1))
 
   // 各特征归一化到 0~100 的相对强度（用于雷达图统一量纲）：
   // 经度：东海范围约 118~130°E；纬度：24~33°N；深度：0~100m；月份：1~12月
@@ -404,10 +408,14 @@ function buildAlerts(stats, radarRaw, timeStep) {
  *   alerts: Array
  * }}
  */
-export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8, doOverrideMgL = null } = {}) {
+export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8, doOverrideMgL = null, month = null } = {}) {
   const safeRain = Math.max(0, Math.min(100, Number(rainfall) || 0))
   const safePol = Math.max(0, Math.min(100, Number(pollution) || 0))
   const safeTime = Math.max(0, Math.min(24, Number(timeStep) || 0))
+  // 直接传入真实月份（1~12），覆盖 timeStep 推导；缺省时回退到 timeStep 映射
+  const safeMonth = month === null || month === undefined
+    ? Math.min(12, Math.max(1, Math.floor(safeTime / 2) + 1))
+    : Math.min(12, Math.max(1, Math.round(Number(month))))
 
   const terrainMatrix = getTerrainMatrix()
   const totalCells = GRID_SIZE * GRID_SIZE
@@ -526,8 +534,8 @@ export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8,
     riskLevel
   }
 
-  const timeSeries = buildMonthlyDoSeries(safeTime, doOverrideMgL)
-  const radarData = buildRadarData(safeRain, safePol, safeTime, stats, doOverrideMgL)
+  const timeSeries = buildMonthlyDoSeries(safeTime, doOverrideMgL, safeMonth)
+  const radarData = buildRadarData(safeRain, safePol, safeTime, stats, doOverrideMgL, safeMonth)
   const alerts = buildAlerts(stats, radarData.raw, safeTime)
 
   return {

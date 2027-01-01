@@ -141,7 +141,8 @@ function syncWaterField() {
     rainfall: DEFAULT_PARAMS.rainfall,
     pollution: DEFAULT_PARAMS.pollution,
     timeStep: DEFAULT_PARAMS.timeStep,
-    doOverrideMgL: doOverrideMgL.value
+    doOverrideMgL: doOverrideMgL.value,
+    month: month.value
   })
   simulation.value = result
   return result

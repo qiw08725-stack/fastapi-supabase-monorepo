@@ -288,6 +288,8 @@ function onMonthChange(val) {
 // 逐月自动循环播放（requestAnimationFrame）
 let playRafId = null
 let lastFrameTime = 0
+// 记录上次已触发后端推理的整数月份，避免每帧重复请求
+let lastInferredMonth = null
 
 function playbackLoop(now) {
   if (!isPlaying.value) return
@@ -303,8 +305,13 @@ function playbackLoop(now) {
     month.value = next
   }
   updatePlaybackChartsThrottled()
-  // 月份变化 → 防抖触发 DO 重预测
-  refreshDoInferenceDebounced()
+
+  // 整数月份发生变化时直接触发后端推理（不走 debounce，因为播放节奏已知）
+  const roundedMonth = Math.round(month.value)
+  if (roundedMonth !== lastInferredMonth) {
+    lastInferredMonth = roundedMonth
+    refreshDoInference(roundedMonth)
+  }
 
   playRafId = requestAnimationFrame(playbackLoop)
 }
@@ -326,6 +333,8 @@ function togglePlay() {
     return
   }
 
+  // 开始播放时重置标记，确保当前月份立即触发一次推理
+  lastInferredMonth = null
   isPlaying.value = true
   updateChartsDebounced.cancel()
   lastFrameTime = performance.now()

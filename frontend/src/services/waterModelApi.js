@@ -1,5 +1,5 @@
-/**
- * 水体模型水位演进与污染扩散预测 API 服务层
+﻿/**
+ * 东海溶解氧反演可视化 API 服务层
  * =========================================================================
  * 【当前阶段】
  * 纯前端本地物理/数学简化模型（基于 DEM 高程矩阵 + 水文过程线 + 河道对流扩散核），
@@ -10,7 +10,7 @@
  * 2. 请求体 (JSON)：
  *    {
  *      "rainfall": number,      // 降雨强度，范围 0 ~ 100 (mm/h)
- *      "pollution": number,     // 排污量百分比，范围 0 ~ 100 (%)
+ *      "pollution": number,     // 低氧输入百分比，范围 0 ~ 100 (%)
  *      "time_step": number,     // 模拟时间步，范围 0 ~ 24 (h)
  *      "grid_size": 128         // 网格分辨率，默认 128
  *    }
@@ -23,8 +23,8 @@
  *        "maxDepth": number,           // 当前最大水深 (m)
  *        "avgWaterLevel": number,      // 淹没区平均水位高程 (m)
  *        "submergedRatio": number,     // 淹没面积占比 (0 ~ 100 %)
- *        "maxConcentration": number,   // 最高污染物浓度 (mg/L)
- *        "pollutedAreaRatio": number,  // 超标污染面积占比 (0 ~ 100 %)
+ *        "maxConcentration": number,   // 最低溶解氧浓度 (mg/L)
+ *        "pollutedAreaRatio": number,  // 低氧海域面积占比 (0 ~ 100 %)
  *        "riskLevel": "normal" | "warning" | "critical"
  *      },
  *      "timeSeries": Array<{
@@ -62,13 +62,13 @@ export const TERRAIN_CONFIG = {
   maxElevation: 12.0,
   minWaterLevel: 0.0,
   maxWaterLevel: 12.0,
-  /** 排污口归一化坐标（位于左上方河道岸边） */
+  /** 低氧区归一化坐标（位于左上方近岸） */
   outletUV: { u: 0.24, v: 0.26 },
-  /** 满负荷排污对应的最大理论浓度（mg/L） */
+  /** 满负荷低氧输入对应的最大理论浓度（mg/L） */
   maxConcentrationScaleMgL: 85.0
 }
 
-/** 默认初始模拟参数（启动即展示动态水波、淹没边界与污染扩散） */
+/** 默认初始模拟参数（启动即展示动态水波、淹没边界与溶解氧场分布） */
 export const DEFAULT_PARAMS = {
   rainfall: 45,
   pollution: 60,
@@ -80,13 +80,13 @@ export const PRESET_SCENARIOS = [
   {
     id: 'light-rain',
     name: '轻度降雨',
-    description: '低降雨与轻度排污，河道平稳运行',
+    description: '低降雨与低氧输入，海域水体平稳运行',
     params: { rainfall: 20, pollution: 16, timeStep: 5 }
   },
   {
     id: 'storm-discharge',
-    name: '暴雨排污',
-    description: '强降雨叠加高负荷排污，污染羽快速扩散',
+    name: '暴雨低氧',
+    description: '强降雨叠加高负荷低氧输入，低氧羽快速扩散',
     params: { rainfall: 68, pollution: 82, timeStep: 11 }
   },
   {
@@ -213,7 +213,7 @@ function buildTimeSeries(rainfall, pollution, terrainMatrix) {
     const avgWaterLevel = computeBaseWaterLevel(rainfall, hour)
     const peakDepth = Math.max(0, avgWaterLevel + 0.18 - minTerrain)
 
-    // 污染物浓度随排污量、时间积累及高降雨稀释效应演化
+    // 溶解氧浓度随低氧输入、时间积累及高降雨稀释效应演化
     const buildUp = 1 - Math.exp(-hour / 4.2)
     const dilution = 1 / (1 + 0.38 * rainNorm * (hour / 24))
     const maxConc =
@@ -247,10 +247,10 @@ function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = nu
   const tFactor = 0.35 + 0.65 * Math.min(1, timeStep / 12)
   const concFactor = Math.min(1, stats.maxConcentration / 65)
 
-  // pH：正常约 7.4，高排污略偏酸/偏碱波动
+  // pH：正常约 7.4，高负荷低氧输入略偏酸/偏碱波动
   const pH = Number((7.45 - 1.15 * polNorm * tFactor + 0.25 * rainNorm).toFixed(2))
   // 溶解氧 (mg/L)：优先使用 XGBoost 反演模型预测值；
-  // 离线回退时用经验公式：排污消耗溶解氧，降雨复氧略有提升。
+  // 离线回退时用经验公式：耗氧过程降低溶解氧，降雨复氧略有提升。
   let dissolvedOxygen
   if (doOverrideMgL !== null && Number.isFinite(doOverrideMgL)) {
     dissolvedOxygen = Number(Math.max(1.8, Math.min(14.0, doOverrideMgL)).toFixed(2))
@@ -266,7 +266,7 @@ function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = nu
   // 总磷 (mg/L)：地表水 III 类限值 0.2 mg/L，V 类 0.4 mg/L
   const totalPhosphorus = Number((0.06 + 0.56 * polNorm * tFactor * (1 - 0.1 * rainNorm)).toFixed(2))
 
-  // 将 5 项指标映射为 0~100 的污染压力/风险指数（用于雷达图统一量纲展示）
+  // 将 5 项指标映射为 0~100 的水质风险指数（用于雷达图统一量纲展示）
   const phScore = Math.min(100, Math.round(Math.abs(pH - 7.2) * 55 + 20))
   const doScore = Math.min(100, Math.round((dissolvedOxygen / 10) * 100))
   const nh3Score = Math.min(100, Math.round((ammoniaNitrogen / 4.0) * 100))
@@ -289,7 +289,7 @@ function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = nu
 }
 
 /**
- * 根据当前水深、淹没占比、污染物浓度与水质指标生成超标预警列表
+ * 根据当前水深、淹没占比、溶解氧浓度与水质指标生成超标预警列表
  */
 function buildAlerts(stats, radarRaw, timeStep) {
   const alerts = []
@@ -350,23 +350,23 @@ function buildAlerts(stats, radarRaw, timeStep) {
     alerts.push({
       id: 'conc-critical',
       level: 'critical',
-      metric: '污染物浓度重度超标',
+      metric: '溶解氧浓度重度偏低',
       value: `${stats.maxConcentration.toFixed(1)} mg/L`,
       threshold: '48.0 mg/L',
-      location: '西北排污口及下游羽流区',
+      location: '西北低氧区及下游羽流区',
       time: timeLabel,
-      message: '高浓度污染团沿主河道快速扩散，建议紧急截污控源'
+      message: '低氧团沿主海域快速扩散，建议紧急排查耗氧源'
     })
   } else if (stats.maxConcentration >= 26) {
     alerts.push({
       id: 'conc-warning',
       level: 'warning',
-      metric: '污染物浓度中度预警',
+      metric: '溶解氧浓度中度预警',
       value: `${stats.maxConcentration.toFixed(1)} mg/L`,
       threshold: '26.0 mg/L',
-      location: '左上岸边排污口附近',
+      location: '左上岸边低氧区附近',
       time: timeLabel,
-      message: '排污口周边水体呈黄/橙色热力异常，扩散带逐步拉长'
+      message: '近岸水体热力异常，低氧扩散带逐步拉长'
     })
   }
 
@@ -390,7 +390,7 @@ function buildAlerts(stats, radarRaw, timeStep) {
       threshold: '28.0 mg/L',
       location: '中游水质监测浮标 #02',
       time: timeLabel,
-      message: '有机污染负荷上升，建议加密采样频次'
+      message: '有机耗氧负荷上升，建议加密采样频次'
     })
   }
 
@@ -401,7 +401,7 @@ function buildAlerts(stats, radarRaw, timeStep) {
       metric: '氨氮浓度重度超标',
       value: `${radarRaw.ammoniaNitrogen} mg/L`,
       threshold: '2.00 mg/L',
-      location: '排污口下游 800m 断面',
+      location: '低氧区下游 800m 断面',
       time: timeLabel,
       message: '氨氮超标易诱发水体黑臭及生态毒理风险'
     })
@@ -412,7 +412,7 @@ function buildAlerts(stats, radarRaw, timeStep) {
       metric: '氨氮浓度预警',
       value: `${radarRaw.ammoniaNitrogen} mg/L`,
       threshold: '1.20 mg/L',
-      location: '排污口下游 800m 断面',
+      location: '低氧区下游 800m 断面',
       time: timeLabel,
       message: '氨氮指标超过 III 类水体警戒值'
     })
@@ -427,7 +427,7 @@ function buildAlerts(stats, radarRaw, timeStep) {
       threshold: '4.50 mg/L',
       location: '湖心深水观测站',
       time: timeLabel,
-      message: '污染物耗氧导致局部溶解氧下降，需关注水生态安全'
+      message: '耗氧过程导致局部溶解氧下降，需关注水生态安全'
     })
   }
 
@@ -440,7 +440,7 @@ function buildAlerts(stats, radarRaw, timeStep) {
       threshold: 'III 类标准',
       location: '全流域网格',
       time: timeLabel,
-      message: '当前水位与污染物扩散均处于安全可控阈值内'
+      message: '当前水位与溶解氧分布均处于安全可控阈值内'
     })
   }
 
@@ -448,11 +448,11 @@ function buildAlerts(stats, radarRaw, timeStep) {
 }
 
 /**
- * 预测水体水位场、污染物浓度场及统计分析结果
+ * 预测水体水位场、溶解氧浓度场及统计分析结果
  *
  * @param {Object} params
  * @param {number} params.rainfall  - 降雨强度 (0 ~ 100 mm/h)
- * @param {number} params.pollution - 排污量 (0 ~ 100 %)
+ * @param {number} params.pollution - 低氧输入 (0 ~ 100 %)
  * @param {number} params.timeStep  - 时间步 (0 ~ 24 h)
  * @param {number|null} [params.doOverrideMgL] - 后端 XGBoost 反演的溶解氧预测 (mg/L)，
  *   传入则替换雷达图 DO 指标；缺省/离线时回退到本地经验公式
@@ -480,7 +480,7 @@ export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8,
   const rainNorm = safeRain / 100
   const polNorm = safePol / 100
 
-  // 构造沿河道下游迁移的多团高斯对流-扩散核（模拟连续排污羽流）
+  // 构造沿河道下游迁移的多团高斯对流-扩散核（模拟连续低氧羽流）
   const outletS = 0.22
   const flowSpeed = 0.015 + 0.018 * rainNorm // 每小时沿程推进距离
   const maxTravel = Math.min(0.72, flowSpeed * (safeTime + 0.8))
@@ -533,7 +533,7 @@ export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8,
       const depth = waterH - terrainH
       const isWet = depth > 0.02
 
-      // 计算污染物浓度（在湿润区及岸线外扩小缓冲带内计算，保证着色器双线性采样平滑）
+      // 计算溶解氧浓度（在湿润区及岸线外扩小缓冲带内计算，保证着色器双线性采样平滑）
       let conc = 0
       if (puffs.length > 0 && depth > -0.35) {
         let sumVal = 0
@@ -546,7 +546,7 @@ export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8,
           sumVal += val
           if (val > maxVal) maxVal = val
         }
-        // 结合主羽峰与沿程叠加，避免低排污量下多团重叠导致过度饱和
+        // 结合主羽峰与沿程叠加，避免低输入量下多团重叠导致过度饱和
         const rawPlume = 0.65 * maxVal + 0.14 * sumVal
         conc = 1 - Math.exp(-1.45 * rawPlume)
         // 极浅岸边轻微衰减

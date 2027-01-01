@@ -97,7 +97,7 @@
 
           <label class="slider-item">
             <div class="slider-meta">
-              <span class="slider-label">排污量</span>
+              <span class="slider-label">低氧强度</span>
               <span class="slider-val">{{ pollution }} <small>%</small></span>
             </div>
             <input

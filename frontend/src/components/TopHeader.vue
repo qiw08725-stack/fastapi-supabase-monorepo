@@ -6,8 +6,8 @@
         <span class="core-dot"></span>
       </div>
       <div class="brand-text">
-        <h1 class="system-title">水体模型水位演进与污染扩散 3D 演示系统</h1>
-        <p class="system-subtitle">ML-DRIVEN HYDROLOGICAL EVOLUTION &amp; POLLUTION DISPERSION TWIN</p>
+        <h1 class="system-title">东海溶解氧反演可视化系统</h1>
+        <p class="system-subtitle">ML-DRIVEN DISSOLVED OXYGEN INVERSION FOR THE EAST CHINA SEA</p>
       </div>
     </div>
 

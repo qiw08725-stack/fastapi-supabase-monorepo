@@ -25,7 +25,7 @@
       <!-- 核心关键指标数字卡片 -->
       <section class="glass-panel kpi-panel">
         <div class="panel-header">
-          <span class="panel-title">核心水文与污染指标</span>
+          <span class="panel-title">核心水文与溶解氧指标</span>
           <div class="panel-header-actions">
             <span class="panel-badge">实时统计</span>
             <button
@@ -70,14 +70,14 @@
           <div class="kpi-card full-row" :class="concTone">
             <div class="kpi-row-split">
               <div>
-                <div class="kpi-label">最高污染物浓度</div>
+                <div class="kpi-label">最低溶解氧浓度</div>
                 <div class="kpi-value-row">
                   <span class="kpi-value">{{ stats.maxConcentration.toFixed(1) }}</span>
                   <span class="kpi-unit">mg/L</span>
                 </div>
               </div>
               <div class="kpi-side-stat">
-                <span class="side-label">超标污染覆盖</span>
+                <span class="side-label">低氧海域覆盖</span>
                 <span class="side-val">{{ stats.pollutedAreaRatio.toFixed(1) }}%</span>
               </div>
             </div>

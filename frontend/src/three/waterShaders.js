@@ -185,7 +185,7 @@ export const waterFragmentShader = /* glsl */ `
     float f = uWaveFrequency;
     vec2 wp = vWorldPos.xz;
 
-    // 2. 采样归一化污染物浓度 [0, 1]，使用非正交角度做轻量原地边缘微动
+    // 2. 采样归一化溶解氧浓度 [0, 1]，使用非正交角度做轻量原地边缘微动
     float wA = dot(wp, vec2(0.934, 0.358));  // ~21°
     float wB = dot(wp, vec2(-0.731, 0.682)); // ~137°
     vec2 concWobble = vec2(

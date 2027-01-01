@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div ref="containerRef" class="scene-container">
     <!-- 左下角图例悬浮条（热力着色开启时展示，随面板折叠自适应贴边） -->
     <transition name="fade">
@@ -200,7 +200,7 @@ function createTerrainLayer() {
 }
 
 /**
- * 创建排污口 3D 脉冲信标（左上方岸边）
+ * 创建低氧区 3D 脉冲信标（左上方近岸）
  */
 function createOutletBeacon() {
   const { worldSize, outletUV } = TERRAIN_CONFIG
@@ -314,7 +314,7 @@ function createWaterLayer(terrainHeights) {
 }
 
 /**
- * 将最新的水位与污染物 Float32 矩阵写入 DataTexture 并触发 GPU 更新
+ * 将最新的水位与溶解氧 Float32 矩阵写入 DataTexture 并触发 GPU 更新
  */
 function syncTextures(levelMat, concMat) {
   if (!waterLevelTex || !concentrationTex || !levelMat || !concMat) return
@@ -431,7 +431,7 @@ function initScene() {
       waterUniforms.uTime.value = elapsedTime
     }
 
-    // 排污口信标脉冲呼吸动效
+    // 低氧区信标脉冲呼吸动效
     if (outletRingMesh) {
       const pulse = 1 + 0.35 * Math.sin(elapsedTime * 3.2)
       outletRingMesh.scale.set(pulse, pulse, 1)

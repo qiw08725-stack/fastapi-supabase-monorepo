@@ -1,8 +1,8 @@
 {
-  "name": "water-model-3d-demo",
+  "name": "east-sea-do-inversion",
   "private": true,
   "version": "1.0.0",
-  "description": "基于机器学习的水体模型水位演进与污染扩散 3D 演示系统（纯前端模拟版）",
+  "description": "基于机器学习的东海溶解氧反演可视化系统（XGBoost 反演 + 3D 演示层）",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173 --open",

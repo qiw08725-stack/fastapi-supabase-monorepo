@@ -106,7 +106,7 @@ function isCompactViewport() {
 
 const sceneRef = ref(null)
 
-// 模拟核心参数（启动默认：降雨 45 mm/h、排污 60%、时间步 8 h）
+// 模拟核心参数（启动默认：降雨 45 mm/h、低氧输入 60%、时间步 8 h）
 const rainfall = ref(DEFAULT_PARAMS.rainfall)
 const pollution = ref(DEFAULT_PARAMS.pollution)
 const timeStep = ref(DEFAULT_PARAMS.timeStep)

@@ -1,31 +1,29 @@
 ﻿<template>
   <div ref="containerRef" class="scene-container">
     <!-- 左下角图例悬浮条（热力着色开启时展示，随面板折叠自适应贴边） -->
-    <transition name="fade">
-      <div
-        v-if="showHeatmap"
-        class="heatmap-legend glass-panel"
-        :class="{
-          'legend-left-collapsed': leftCollapsed,
-          'legend-bottom-collapsed': bottomCollapsed
-        }"
-      >
-        <span class="legend-title">溶解氧 DO (mg/L)</span>
-        <div class="legend-bar"></div>
-        <div class="legend-ticks">
-          <span>2</span>
-          <span>4</span>
-          <span>6</span>
-          <span>8</span>
-          <span>10+</span>
+      <transition name="fade">
+        <div
+          v-if="showHeatmap"
+          class="heatmap-legend glass-panel"
+          :class="{
+            'legend-left-collapsed': leftCollapsed,
+            'legend-bottom-collapsed': bottomCollapsed
+          }"
+        >
+          <span class="legend-title">溶解氧 DO (μmol/L)</span>
+          <div class="legend-bar"></div>
+          <div class="legend-ticks">
+            <span>{{ legendDoMin.toFixed(1) }}</span>
+            <span>{{ legendDoMax.toFixed(1) }}</span>
+          </div>
+          <span class="legend-note">当前网格空间范围 · 低 ←→ 高</span>
         </div>
-      </div>
-    </transition>
+      </transition>
   </div>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import {
@@ -40,21 +38,21 @@ import {
 } from '@/three/waterShaders'
 
 const props = defineProps({
-  waterLevelMatrix: {
-    type: Object, // Float32Array
-    required: true
-  },
   concentrationMatrix: {
     type: Object, // Float32Array
     required: true
   },
+  gridDoMin: {
+    type: Number,
+    default: 0
+  },
+  gridDoMax: {
+    type: Number,
+    default: 0
+  },
   showHeatmap: {
     type: Boolean,
     default: true
-  },
-  showWireframe: {
-    type: Boolean,
-    default: false
   },
   leftCollapsed: {
     type: Boolean,
@@ -66,6 +64,9 @@ const props = defineProps({
   }
 })
 
+const legendDoMin = computed(() => props.gridDoMin || 0)
+const legendDoMax = computed(() => props.gridDoMax || 0)
+
 const containerRef = ref(null)
 
 // Three.js 核心对象引用（非响应式，避免 Vue Proxy 代理开销）
@@ -76,14 +77,9 @@ let controls = null
 let animationFrameId = null
 let clock = null
 
-let waterLevelTex = null
 let concentrationTex = null
-let waterLevelBuffer = null
 let concentrationBuffer = null
 let waterUniforms = null
-let terrainWireframeMesh = null
-let outletRingMesh = null
-let outletBeamMesh = null
 
 // 相机默认视角与平滑重置状态（基于真实 delta 秒数插值）
 const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 46, 56)
@@ -97,160 +93,16 @@ function cancelCameraReset() {
 }
 
 /**
- * 根据高程生成自然地形渐变色：
- * 深谷灰褐 -> 坡地暗绿 -> 山脊浅灰
- */
-function getTerrainColor(elevation) {
-  const cValley = new THREE.Color('#423b34') // 深谷灰褐
-  const cBank = new THREE.Color('#2c4b39')   // 湿润岸坡暗绿
-  const cSlope = new THREE.Color('#3b5d47')  // 中坡森绿
-  const cRock = new THREE.Color('#6f7e8a')   // 高坡岩灰
-  const cRidge = new THREE.Color('#b6c4d1')  // 山脊浅灰
-
-  const color = new THREE.Color()
-  if (elevation < 2.6) {
-    const t = THREE.MathUtils.clamp((elevation - 0.3) / 2.3, 0, 1)
-    color.copy(cValley).lerp(cBank, t)
-  } else if (elevation < 5.6) {
-    const t = (elevation - 2.6) / 3.0
-    color.copy(cBank).lerp(cSlope, t)
-  } else if (elevation < 8.4) {
-    const t = (elevation - 5.6) / 2.8
-    color.copy(cSlope).lerp(cRock, t)
-  } else {
-    const t = THREE.MathUtils.clamp((elevation - 8.4) / 3.4, 0, 1)
-    color.copy(cRock).lerp(cRidge, t)
-  }
-
-  return color
-}
-
-/**
- * 创建底层静态 DEM 地形网格（128 × 128 高细分 PlaneGeometry）
- */
-function createTerrainLayer() {
-  const { worldSize } = TERRAIN_CONFIG
-  const geometry = new THREE.PlaneGeometry(worldSize, worldSize, GRID_SIZE, GRID_SIZE)
-  geometry.rotateX(-Math.PI / 2)
-
-  const posAttr = geometry.attributes.position
-  const vertexCount = posAttr.count
-  const colors = new Float32Array(vertexCount * 3)
-  const terrainHeights = new Float32Array(vertexCount)
-
-  for (let i = 0; i < vertexCount; i++) {
-    const x = posAttr.getX(i)
-    const z = posAttr.getZ(i)
-    const u = (x + worldSize / 2) / worldSize
-    const v = (z + worldSize / 2) / worldSize
-
-    // 纯热力平面：取消地形起伏，整个海面为平坦 DO 展示层
-    const h = 0
-    posAttr.setY(i, h)
-    terrainHeights[i] = h
-
-    const col = getTerrainColor(h)
-    colors[i * 3] = col.r
-    colors[i * 3 + 1] = col.g
-    colors[i * 3 + 2] = col.b
-  }
-
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  geometry.computeVertexNormals()
-
-  const terrainMaterial = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.88,
-    metalness: 0.06,
-    flatShading: false
-  })
-
-  const terrainMesh = new THREE.Mesh(geometry, terrainMaterial)
-  terrainMesh.receiveShadow = true
-  scene.add(terrainMesh)
-
-  // 可开关的科技感青色地形线框叠加层
-  const wireframeMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    wireframe: true,
-    transparent: true,
-    opacity: 0.22,
-    depthWrite: false
-  })
-  terrainWireframeMesh = new THREE.Mesh(geometry, wireframeMat)
-  terrainWireframeMesh.position.y = 0.04
-  terrainWireframeMesh.visible = props.showWireframe
-  scene.add(terrainWireframeMesh)
-
-  // 纯热力平面：不再添加科技沙盘边框与网格参考面
-
-  return terrainHeights
-}
-
-/**
- * 创建低氧区 3D 脉冲信标（左上方近岸）
- */
-function createOutletBeacon() {
-  const { worldSize, outletUV } = TERRAIN_CONFIG
-  const x = (outletUV.u - 0.5) * worldSize
-  const z = (outletUV.v - 0.5) * worldSize
-  const y = sampleTerrainElevation(outletUV.u, outletUV.v)
-
-  // 脉冲扩散环
-  const ringGeo = new THREE.RingGeometry(0.85, 1.35, 32)
-  ringGeo.rotateX(-Math.PI / 2)
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: 0xf97316,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.85,
-    depthWrite: false
-  })
-  outletRingMesh = new THREE.Mesh(ringGeo, ringMat)
-  outletRingMesh.position.set(x, y + 1.1, z)
-  scene.add(outletRingMesh)
-
-  // 垂直光柱指示器
-  const beamGeo = new THREE.CylinderGeometry(0.18, 0.35, 4.2, 16, 1, true)
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xef4444,
-    transparent: true,
-    opacity: 0.45,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  })
-  outletBeamMesh = new THREE.Mesh(beamGeo, beamMat)
-  outletBeamMesh.position.set(x, y + 2.8, z)
-  scene.add(outletBeamMesh)
-}
-
-/**
  * 创建上层动态水面网格（128 × 128 PlaneGeometry + 自定义 ShaderMaterial + DataTexture）
+ * 纯热力平面：不再创建底层地形 Mesh，海面直接作为 DO 热力展示层。
  */
-function createWaterLayer(terrainHeights) {
-  const { worldSize, minWaterLevel, maxWaterLevel } = TERRAIN_CONFIG
+function createWaterLayer() {
+  const { worldSize } = TERRAIN_CONFIG
   const waterGeo = new THREE.PlaneGeometry(worldSize, worldSize, GRID_SIZE, GRID_SIZE)
   waterGeo.rotateX(-Math.PI / 2)
 
-  // 将精确地形高程挂载为顶点属性，供片元着色器做无锯齿淹没裁剪
-  waterGeo.setAttribute('aTerrainHeight', new THREE.BufferAttribute(terrainHeights, 1))
-
-  // 初始化两张 128×128 RGBA DataTexture（兼容所有 WebGL 环境并支持平滑双线性过滤）
-  waterLevelBuffer = new Uint8Array(GRID_SIZE * GRID_SIZE * 4)
+  // 初始化 128×128 RGBA DataTexture（DO 热力矩阵）
   concentrationBuffer = new Uint8Array(GRID_SIZE * GRID_SIZE * 4)
-
-  waterLevelTex = new THREE.DataTexture(
-    waterLevelBuffer,
-    GRID_SIZE,
-    GRID_SIZE,
-    THREE.RGBAFormat,
-    THREE.UnsignedByteType
-  )
-  waterLevelTex.minFilter = THREE.LinearFilter
-  waterLevelTex.magFilter = THREE.LinearFilter
-  waterLevelTex.wrapS = THREE.ClampToEdgeWrapping
-  waterLevelTex.wrapT = THREE.ClampToEdgeWrapping
-  waterLevelTex.flipY = false
 
   concentrationTex = new THREE.DataTexture(
     concentrationBuffer,
@@ -267,23 +119,13 @@ function createWaterLayer(terrainHeights) {
 
   waterUniforms = {
     uTime: { value: 0 },
-    uWaterLevelTex: { value: waterLevelTex },
     uConcentrationTex: { value: concentrationTex },
-    uMinWaterLevel: { value: minWaterLevel },
-    uMaxWaterLevel: { value: maxWaterLevel },
-    uWaveAmplitude: { value: WATER_WAVE_CONFIG.waveAmplitude },
-    uWaveSpeed: { value: WATER_WAVE_CONFIG.waveSpeed },
-    uWaveFrequency: { value: WATER_WAVE_CONFIG.waveFrequency },
-    uNormalStrength: { value: WATER_WAVE_CONFIG.normalStrength },
-    uCausticsStrength: { value: WATER_WAVE_CONFIG.causticsStrength },
-    uSpecularStrength: { value: WATER_WAVE_CONFIG.specularStrength },
-    uFresnelStrength: { value: WATER_WAVE_CONFIG.fresnelStrength },
     uHeatmapOpacity: { value: WATER_WAVE_CONFIG.heatmapOpacity },
     uShowHeatmap: { value: props.showHeatmap ? 1.0 : 0.0 },
     uLightDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() }
   }
 
-  // 关闭 toneMapped 以直出精确 sRGB 热力色阶，避免 ACES Filmic 高光去饱和把红橙色冲淡
+  // 关闭 toneMapped 以直出精确 sRGB 热力色阶
   const waterMaterial = new THREE.ShaderMaterial({
     vertexShader: waterVertexShader,
     fragmentShader: waterFragmentShader,
@@ -298,37 +140,27 @@ function createWaterLayer(terrainHeights) {
   waterMesh.renderOrder = 2
   scene.add(waterMesh)
 
-  syncTextures(props.waterLevelMatrix, props.concentrationMatrix)
+  syncTextures(props.concentrationMatrix)
 }
 
 /**
- * 将最新的水位与溶解氧 Float32 矩阵写入 DataTexture 并触发 GPU 更新
+ * 将最新的 DO Float32 矩阵写入 DataTexture 并触发 GPU 更新
  */
-function syncTextures(levelMat, concMat) {
-  if (!waterLevelTex || !concentrationTex || !levelMat || !concMat) return
+function syncTextures(concMat) {
+  if (!concentrationTex || !concMat) return
 
-  const { minWaterLevel, maxWaterLevel } = TERRAIN_CONFIG
-  const levelSpan = maxWaterLevel - minWaterLevel
   const len = GRID_SIZE * GRID_SIZE
 
   for (let i = 0; i < len; i++) {
-    const normLevel = THREE.MathUtils.clamp((levelMat[i] - minWaterLevel) / levelSpan, 0, 1)
-    const byteL = Math.round(normLevel * 255)
-    const p = i * 4
-    waterLevelBuffer[p] = byteL
-    waterLevelBuffer[p + 1] = byteL
-    waterLevelBuffer[p + 2] = byteL
-    waterLevelBuffer[p + 3] = 255
-
     const normConc = THREE.MathUtils.clamp(concMat[i], 0, 1)
     const byteC = Math.round(normConc * 255)
+    const p = i * 4
     concentrationBuffer[p] = byteC
     concentrationBuffer[p + 1] = byteC
     concentrationBuffer[p + 2] = byteC
     concentrationBuffer[p + 3] = 255
   }
 
-  waterLevelTex.needsUpdate = true
   concentrationTex.needsUpdate = true
 }
 
@@ -402,30 +234,19 @@ function initScene() {
   rimLight.position.set(-40, 26, -32)
   scene.add(rimLight)
 
-  const terrainHeights = createTerrainLayer()
-  createWaterLayer(terrainHeights)
+  createWaterLayer()
 
   clock = new THREE.Clock()
   elapsedTime = 0
 
   const animate = () => {
     animationFrameId = requestAnimationFrame(animate)
-    // 始终按真实 delta 递增，与时间轴播放/暂停完全解耦
+    // 始终按真实 delta 递增
     const delta = Math.min(clock.getDelta(), 0.05)
     elapsedTime += delta
 
     if (waterUniforms) {
       waterUniforms.uTime.value = elapsedTime
-    }
-
-    // 低氧区信标脉冲呼吸动效
-    if (outletRingMesh) {
-      const pulse = 1 + 0.35 * Math.sin(elapsedTime * 3.2)
-      outletRingMesh.scale.set(pulse, pulse, 1)
-      outletRingMesh.material.opacity = 0.45 + 0.4 * (0.5 + 0.5 * Math.cos(elapsedTime * 3.2))
-    }
-    if (outletBeamMesh) {
-      outletBeamMesh.material.opacity = 0.32 + 0.18 * Math.sin(elapsedTime * 2.4)
     }
 
     // 平滑相机复位动画（0.65s 三次缓出，拖拽可随时打断）
@@ -449,9 +270,9 @@ function initScene() {
 }
 
 watch(
-  () => [props.waterLevelMatrix, props.concentrationMatrix],
-  ([levelMat, concMat]) => {
-    syncTextures(levelMat, concMat)
+  () => props.concentrationMatrix,
+  (concMat) => {
+    syncTextures(concMat)
   }
 )
 
@@ -460,15 +281,6 @@ watch(
   (val) => {
     if (waterUniforms) {
       waterUniforms.uShowHeatmap.value = val ? 1.0 : 0.0
-    }
-  }
-)
-
-watch(
-  () => props.showWireframe,
-  (val) => {
-    if (terrainWireframeMesh) {
-      terrainWireframeMesh.visible = val
     }
   }
 )
@@ -486,7 +298,6 @@ onBeforeUnmount(() => {
     controls.removeEventListener('start', cancelCameraReset)
     controls.dispose()
   }
-  if (waterLevelTex) waterLevelTex.dispose()
   if (concentrationTex) concentrationTex.dispose()
   if (renderer) {
     renderer.dispose()
@@ -559,6 +370,14 @@ onBeforeUnmount(() => {
   font-size: 10px;
   color: #94a3b8;
   font-variant-numeric: tabular-nums;
+}
+
+.legend-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 9px;
+  color: #64748b;
+  letter-spacing: 0.3px;
 }
 
 .fade-enter-active,

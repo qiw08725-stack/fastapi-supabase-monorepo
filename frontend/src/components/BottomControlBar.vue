@@ -112,18 +112,6 @@
             <span class="toggle-label">溶解氧热力着色</span>
           </label>
 
-          <label class="toggle-item" :class="{ active: showWireframe }">
-            <input
-              type="checkbox"
-              :checked="showWireframe"
-              @change="$emit('update:showWireframe', $event.target.checked)"
-            />
-            <span class="toggle-track" aria-hidden="true">
-              <span class="toggle-thumb"></span>
-            </span>
-            <span class="toggle-label">地形线框</span>
-          </label>
-
           <button
             type="button"
             class="ctrl-btn collapse-bar-btn"
@@ -149,14 +137,12 @@ const props = defineProps({
   month: { type: Number, required: true },
   isPlaying: { type: Boolean, default: false },
   showHeatmap: { type: Boolean, default: true },
-  showWireframe: { type: Boolean, default: false },
   collapsed: { type: Boolean, default: false }
 })
 
 defineEmits([
   'update:month',
   'update:showHeatmap',
-  'update:showWireframe',
   'toggle-play',
   'reset-params',
   'toggle-collapse'

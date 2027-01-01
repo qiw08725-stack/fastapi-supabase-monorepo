@@ -3,10 +3,10 @@
     <!-- 底层 100vw × 100vh Three.js 3D 水体溶解氧反演画布 -->
     <WaterScene3D
       ref="sceneRef"
-      :water-level-matrix="simulation.waterLevelMatrix"
       :concentration-matrix="simulation.concentrationMatrix"
+      :grid-do-min="gridStats.doMin"
+      :grid-do-max="gridStats.doMax"
       :show-heatmap="showHeatmap"
-      :show-wireframe="showWireframe"
       :left-collapsed="leftCollapsed"
       :bottom-collapsed="bottomCollapsed"
     />
@@ -46,11 +46,9 @@
       :month="Math.round(month)"
       :is-playing="isPlaying"
       :show-heatmap="showHeatmap"
-      :show-wireframe="showWireframe"
       :collapsed="bottomCollapsed"
       @update:month="onMonthChange"
       @update:show-heatmap="showHeatmap = $event"
-      @update:show-wireframe="showWireframe = $event"
       @toggle-play="togglePlay"
       @reset-params="handleResetParams"
       @toggle-collapse="bottomCollapsed = !bottomCollapsed"
@@ -111,7 +109,6 @@ const gridStats = ref({ doMin: 0, doMax: 0, gridSize: 0 })
 
 // 图层开关与播放状态
 const showHeatmap = ref(true)
-const showWireframe = ref(false)
 const isPlaying = ref(false)
 // 面板折叠状态（小屏或矮窗口默认折叠，宽屏默认展开）
 let lastCompactState = isCompactViewport()
@@ -340,7 +337,6 @@ function handleResetParams() {
   cancelPendingUpdates()
   month.value = 6
   showHeatmap.value = true
-  showWireframe.value = false
   runAllImmediate()
   refreshDoInference(month.value)
 }

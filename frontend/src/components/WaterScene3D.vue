@@ -144,7 +144,8 @@ function createTerrainLayer() {
     const u = (x + worldSize / 2) / worldSize
     const v = (z + worldSize / 2) / worldSize
 
-    const h = sampleTerrainElevation(u, v)
+    // 纯热力平面：取消地形起伏，整个海面为平坦 DO 展示层
+    const h = 0
     posAttr.setY(i, h)
     terrainHeights[i] = h
 
@@ -181,20 +182,7 @@ function createTerrainLayer() {
   terrainWireframeMesh.visible = props.showWireframe
   scene.add(terrainWireframeMesh)
 
-  // 底部科技沙盘边框与微弱网格参考面
-  const gridHelper = new THREE.GridHelper(worldSize + 24, 26, 0x1e3a5f, 0x0f223d)
-  gridHelper.position.y = -0.2
-  scene.add(gridHelper)
-
-  const borderGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(worldSize, 0.4, worldSize))
-  const borderMat = new THREE.LineBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.38
-  })
-  const borderLines = new THREE.LineSegments(borderGeo, borderMat)
-  borderLines.position.y = 0.0
-  scene.add(borderLines)
+  // 纯热力平面：不再添加科技沙盘边框与网格参考面
 
   return terrainHeights
 }
@@ -416,7 +404,6 @@ function initScene() {
 
   const terrainHeights = createTerrainLayer()
   createWaterLayer(terrainHeights)
-  createOutletBeacon()
 
   clock = new THREE.Clock()
   elapsedTime = 0

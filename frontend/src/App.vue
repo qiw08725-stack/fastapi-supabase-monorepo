@@ -11,13 +11,10 @@
       :bottom-collapsed="bottomCollapsed"
     />
 
-    <!-- 顶部悬浮标题栏、预设场景切换与状态指示 -->
+    <!-- 顶部悬浮标题栏与状态指示 -->
     <TopHeader
-      :scenarios="PRESET_SCENARIOS"
-      :active-scenario-id="activeScenarioId"
       :is-playing="isPlaying"
       :risk-level="simulation.stats.riskLevel"
-      @select-scenario="handleSelectScenario"
       @reset-camera="handleResetCamera"
     />
 
@@ -77,7 +74,6 @@ import OceanDoPanel from '@/components/OceanDoPanel.vue'
 import BottomControlBar from '@/components/BottomControlBar.vue'
 import {
   DEFAULT_PARAMS,
-  PRESET_SCENARIOS,
   predictWaterField
 } from '@/services/waterModelApi'
 import { fetchDoInference } from '@/services/oceanDoApi'
@@ -132,8 +128,6 @@ function monthFromTimeStep(ts) {
 const showHeatmap = ref(true)
 const showWireframe = ref(false)
 const isPlaying = ref(false)
-const activeScenarioId = ref('')
-
 // 面板折叠状态（小屏或矮窗口默认折叠，宽屏默认展开）
 let lastCompactState = isCompactViewport()
 const leftCollapsed = ref(lastCompactState)
@@ -237,21 +231,18 @@ function cancelPendingUpdates() {
 
 function onRainfallChange(val) {
   rainfall.value = val
-  activeScenarioId.value = ''
   updateWaterFieldThrottled()
   updateChartsDebounced()
 }
 
 function onPollutionChange(val) {
   pollution.value = val
-  activeScenarioId.value = ''
   updateWaterFieldThrottled()
   updateChartsDebounced()
 }
 
 function onTimeStepChange(val) {
   timeStep.value = val
-  activeScenarioId.value = ''
   updateWaterFieldThrottled()
   updateChartsDebounced()
   // 时间步变化 → 防抖触发 DO 重预测（月份随之变化）
@@ -313,20 +304,9 @@ function togglePlay() {
   playRafId = requestAnimationFrame(playbackLoop)
 }
 
-function handleSelectScenario(scenario) {
-  stopPlay()
-  cancelPendingUpdates()
-  activeScenarioId.value = scenario.id
-  rainfall.value = scenario.params.rainfall
-  pollution.value = scenario.params.pollution
-  timeStep.value = scenario.params.timeStep
-  runAllImmediate()
-}
-
 function handleResetParams() {
   stopPlay()
   cancelPendingUpdates()
-  activeScenarioId.value = ''
   rainfall.value = DEFAULT_PARAMS.rainfall
   pollution.value = DEFAULT_PARAMS.pollution
   timeStep.value = DEFAULT_PARAMS.timeStep

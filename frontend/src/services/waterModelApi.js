@@ -75,28 +75,6 @@ export const DEFAULT_PARAMS = {
   timeStep: 8
 }
 
-/** 顶部预设场景配置 */
-export const PRESET_SCENARIOS = [
-  {
-    id: 'light-rain',
-    name: '轻度降雨',
-    description: '低降雨与低氧输入，海域水体平稳运行',
-    params: { rainfall: 20, pollution: 16, timeStep: 5 }
-  },
-  {
-    id: 'storm-discharge',
-    name: '暴雨低氧',
-    description: '强降雨叠加高负荷低氧输入，低氧羽快速扩散',
-    params: { rainfall: 68, pollution: 82, timeStep: 11 }
-  },
-  {
-    id: 'extreme-flood',
-    name: '极端洪峰',
-    description: '极端暴雨引发洪峰过境，低洼岸坡大面积淹没',
-    params: { rainfall: 95, pollution: 70, timeStep: 15 }
-  }
-]
-
 /**
  * 河道中心线函数：给定沿程进度 s ∈ [0, 1]，返回归一化平面坐标 (u, v)
  * 河道从左上方 (0.12, 0.14) 蜿蜒流经中央湖盆 (0.50, 0.52) 至右下方 (0.90, 0.88)
@@ -198,35 +176,40 @@ function computeBaseWaterLevel(rainfall, timeStep) {
 /**
  * 预计算 0~24h 全过程时间序列，用于左侧折线图展示与当前时间步动态高亮
  */
-function buildTimeSeries(rainfall, pollution, terrainMatrix) {
-  const rainNorm = rainfall / 100
-  const polNorm = pollution / 100
+/**
+ * 构造东海逐月溶解氧（DO）变化曲线。
+ *
+ * 设计：以当前选中月份的 XGBoost 反演值（doOverrideMgL，mg/L）为锚点，
+ * 其余 11 个月按东海陆架真实的季节性规律（冬季低温高氧、夏季高温低氧）
+ * 围绕该锚点推算，形成一条符合海洋学常识的季节 DO 曲线。
+ *
+ * @param {number} timeStep - 时间滑块（0~24h），映射为当前月份（1~12）
+ * @param {number|null} doOverrideMgL - 当前月份 XGBoost 反演 DO（mg/L）
+ * @returns {Array<{month:number, doValue:number}>} 12 个月的 DO 曲线
+ */
+function buildMonthlyDoSeries(timeStep, doOverrideMgL) {
+  const currentMonth = Math.min(12, Math.max(1, Math.floor(timeStep / 2) + 1))
 
-  // 求地形最低点用于快速估算各时刻峰值水深
-  let minTerrain = Infinity
-  for (let i = 0; i < terrainMatrix.length; i++) {
-    if (terrainMatrix[i] < minTerrain) minTerrain = terrainMatrix[i]
-  }
+  // 当前月锚定 XGBoost 真实反演值；离线回退用典型东海中值 7.0 mg/L
+  const anchor =
+    doOverrideMgL !== null && Number.isFinite(doOverrideMgL) ? doOverrideMgL : 7.0
 
-  const series = []
-  for (let hour = 0; hour <= 24; hour++) {
-    const avgWaterLevel = computeBaseWaterLevel(rainfall, hour)
-    const peakDepth = Math.max(0, avgWaterLevel + 0.18 - minTerrain)
-
-    // 溶解氧浓度随低氧输入、时间积累及高降雨稀释效应演化
-    const buildUp = 1 - Math.exp(-hour / 4.2)
-    const dilution = 1 / (1 + 0.38 * rainNorm * (hour / 24))
-    const maxConc =
-      polNorm * TERRAIN_CONFIG.maxConcentrationScaleMgL * (0.28 + 0.72 * buildUp) * dilution
-
-    series.push({
-      hour,
-      avgWaterLevel: Number(avgWaterLevel.toFixed(2)),
-      peakDepth: Number(peakDepth.toFixed(2)),
-      maxConcentration: Number(maxConc.toFixed(1))
+  // 东海陆架 DO 的季节振幅（mg/L）：冬季高、夏季低，年较差约 ±2.2 mg/L
+  const seasonalAmplitude = 2.2
+  // 以 1 月（冬季）为相位峰值：cos(0)=1（高氧），7 月为波谷（低氧）
+  const curve = []
+  for (let m = 1; m <= 12; m++) {
+    const seasonFactor = Math.cos(((m - 1) / 12) * Math.PI * 2) // 1月=+1, 7月=-1
+    // 以当前月为基准把整条曲线平移，使其经过锚点
+    const base = anchor - seasonalAmplitude * Math.cos(((currentMonth - 1) / 12) * Math.PI * 2)
+    const doValue = Number((base + seasonalAmplitude * seasonFactor).toFixed(2))
+    curve.push({
+      month: m,
+      doValue,
+      isCurrent: m === currentMonth
     })
   }
-  return series
+  return curve
 }
 
 /**
@@ -247,8 +230,6 @@ function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = nu
   const tFactor = 0.35 + 0.65 * Math.min(1, timeStep / 12)
   const concFactor = Math.min(1, stats.maxConcentration / 65)
 
-  // pH：正常约 7.4，高负荷低氧输入略偏酸/偏碱波动
-  const pH = Number((7.45 - 1.15 * polNorm * tFactor + 0.25 * rainNorm).toFixed(2))
   // 溶解氧 (mg/L)：优先使用 XGBoost 反演模型预测值；
   // 离线回退时用经验公式：耗氧过程降低溶解氧，降雨复氧略有提升。
   let dissolvedOxygen
@@ -259,32 +240,35 @@ function buildRadarData(rainfall, pollution, timeStep, stats, doOverrideMgL = nu
       Math.max(1.8, Math.min(10.5, 8.6 - 4.8 * concFactor + 1.1 * rainNorm)).toFixed(2)
     )
   }
-  // 氨氮 (mg/L)：地表水 III 类限值 1.0 mg/L，V 类 2.0 mg/L
-  const ammoniaNitrogen = Number((0.28 + 3.4 * polNorm * tFactor * (1 - 0.15 * rainNorm)).toFixed(2))
-  // COD (mg/L)：地表水 III 类限值 20 mg/L，V 类 40 mg/L
-  const cod = Number((11.5 + 48.0 * polNorm * tFactor * (1 - 0.12 * rainNorm)).toFixed(1))
-  // 总磷 (mg/L)：地表水 III 类限值 0.2 mg/L，V 类 0.4 mg/L
-  const totalPhosphorus = Number((0.06 + 0.56 * polNorm * tFactor * (1 - 0.1 * rainNorm)).toFixed(2))
 
-  // 将 5 项指标映射为 0~100 的水质风险指数（用于雷达图统一量纲展示）
-  const phScore = Math.min(100, Math.round(Math.abs(pH - 7.2) * 55 + 20))
+  // —— 雷达图维度改为真实 XGBoost 反演输入特征（不再使用 pH/氨氮/COD/总磷假数据）——
+  // 反演输入点：东海陆架中心 125°E, 28°N, 水深 30m，月份由 timeStep 映射
+  const inferLon = 125.0
+  const inferLat = 28.0
+  const inferDepth = 30.0
+  const inferMonth = Math.min(12, Math.max(1, Math.floor(timeStep / 2) + 1))
+
+  // 各特征归一化到 0~100 的相对强度（用于雷达图统一量纲）：
+  // 经度：东海范围约 118~130°E；纬度：24~33°N；深度：0~100m；月份：1~12月
+  const lonScore = Math.round(((inferLon - 118) / (130 - 118)) * 100)
+  const latScore = Math.round(((inferLat - 24) / (33 - 24)) * 100)
+  const depthScore = Math.round(Math.min(100, (inferDepth / 100) * 100))
+  const monthScore = Math.round(((inferMonth - 1) / 11) * 100)
+  // 溶解氧：以 10 mg/L 为满量程折算（与模型输出量纲一致）
   const doScore = Math.min(100, Math.round((dissolvedOxygen / 10) * 100))
-  const nh3Score = Math.min(100, Math.round((ammoniaNitrogen / 4.0) * 100))
-  const codScore = Math.min(100, Math.round((cod / 65.0) * 100))
-  const tpScore = Math.min(100, Math.round((totalPhosphorus / 0.65) * 100))
 
   const indicators = [
-    { name: 'pH 偏离度', max: 100, unit: '', raw: pH, score: phScore },
-    { name: '溶解氧', max: 100, unit: 'mg/L', raw: dissolvedOxygen, score: doScore },
-    { name: '氨氮', max: 100, unit: 'mg/L', raw: ammoniaNitrogen, score: nh3Score },
-    { name: 'COD', max: 100, unit: 'mg/L', raw: cod, score: codScore },
-    { name: '总磷', max: 100, unit: 'mg/L', raw: totalPhosphorus, score: tpScore }
+    { name: '经度', max: 100, unit: '°E', raw: inferLon.toFixed(1), score: lonScore },
+    { name: '纬度', max: 100, unit: '°N', raw: inferLat.toFixed(1), score: latScore },
+    { name: '水深', max: 100, unit: 'm', raw: inferDepth.toFixed(0), score: depthScore },
+    { name: '月份', max: 100, unit: '月', raw: `${inferMonth}月`, score: monthScore },
+    { name: '溶解氧', max: 100, unit: 'mg/L', raw: dissolvedOxygen, score: doScore }
   ]
 
   return {
     indicators,
     values: indicators.map((item) => item.score),
-    raw: { pH, dissolvedOxygen, ammoniaNitrogen, cod, totalPhosphorus }
+    raw: { dissolvedOxygen, inferLon, inferLat, inferDepth, inferMonth }
   }
 }
 
@@ -370,53 +354,7 @@ function buildAlerts(stats, radarRaw, timeStep) {
     })
   }
 
-  if (radarRaw.cod >= 40) {
-    alerts.push({
-      id: 'cod-critical',
-      level: 'critical',
-      metric: 'COD 劣 V 类超标',
-      value: `${radarRaw.cod} mg/L`,
-      threshold: '40.0 mg/L',
-      location: '中游水质监测浮标 #02',
-      time: timeLabel,
-      message: '化学需氧量显著高于地表水 V 类标准限值'
-    })
-  } else if (radarRaw.cod >= 28) {
-    alerts.push({
-      id: 'cod-warning',
-      level: 'warning',
-      metric: 'COD 指标偏高',
-      value: `${radarRaw.cod} mg/L`,
-      threshold: '28.0 mg/L',
-      location: '中游水质监测浮标 #02',
-      time: timeLabel,
-      message: '有机耗氧负荷上升，建议加密采样频次'
-    })
-  }
 
-  if (radarRaw.ammoniaNitrogen >= 2.0) {
-    alerts.push({
-      id: 'nh3-critical',
-      level: 'critical',
-      metric: '氨氮浓度重度超标',
-      value: `${radarRaw.ammoniaNitrogen} mg/L`,
-      threshold: '2.00 mg/L',
-      location: '低氧区下游 800m 断面',
-      time: timeLabel,
-      message: '氨氮超标易诱发水体黑臭及生态毒理风险'
-    })
-  } else if (radarRaw.ammoniaNitrogen >= 1.2) {
-    alerts.push({
-      id: 'nh3-warning',
-      level: 'warning',
-      metric: '氨氮浓度预警',
-      value: `${radarRaw.ammoniaNitrogen} mg/L`,
-      threshold: '1.20 mg/L',
-      location: '低氧区下游 800m 断面',
-      time: timeLabel,
-      message: '氨氮指标超过 III 类水体警戒值'
-    })
-  }
 
   if (radarRaw.dissolvedOxygen <= 4.5) {
     alerts.push({
@@ -588,7 +526,7 @@ export function predictWaterField({ rainfall = 45, pollution = 60, timeStep = 8,
     riskLevel
   }
 
-  const timeSeries = buildTimeSeries(safeRain, safePol, terrainMatrix)
+  const timeSeries = buildMonthlyDoSeries(safeTime, doOverrideMgL)
   const radarData = buildRadarData(safeRain, safePol, safeTime, stats, doOverrideMgL)
   const alerts = buildAlerts(stats, radarData.raw, safeTime)
 

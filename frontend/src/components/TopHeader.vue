@@ -12,22 +12,6 @@
     </div>
 
     <div class="header-actions">
-      <!-- 预设场景切换 -->
-      <div class="scenario-switcher" role="group" aria-label="预设场景切换">
-        <span class="switcher-label">预设场景</span>
-        <button
-          v-for="item in scenarios"
-          :key="item.id"
-          type="button"
-          class="scenario-btn"
-          :class="{ active: activeScenarioId === item.id }"
-          :title="item.description"
-          @click="$emit('select-scenario', item)"
-        >
-          {{ item.name }}
-        </button>
-      </div>
-
       <!-- 重置视角按钮 -->
       <button
         type="button"
@@ -55,14 +39,6 @@
 import { computed } from 'vue'
 
 const props = defineProps({
-  scenarios: {
-    type: Array,
-    required: true
-  },
-  activeScenarioId: {
-    type: String,
-    default: ''
-  },
   isPlaying: {
     type: Boolean,
     default: false
@@ -73,7 +49,7 @@ const props = defineProps({
   }
 })
 
-defineEmits(['select-scenario', 'reset-camera'])
+defineEmits(['reset-camera'])
 
 const statusClass = computed(() => {
   if (props.riskLevel === 'critical') return 'status-critical'
@@ -169,57 +145,6 @@ const statusText = computed(() => {
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-}
-
-.scenario-switcher {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(15, 23, 42, 0.68);
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  border-radius: 11px;
-  padding: 4px 6px 4px 10px;
-}
-
-.switcher-label {
-  font-size: 11px;
-  color: #94a3b8;
-  margin-right: 2px;
-  white-space: nowrap;
-}
-
-.scenario-btn {
-  height: 34px;
-  padding: 0 13px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #cbd5e1;
-  font-size: 12px;
-  font-weight: 500;
-  border-radius: 8px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--transition-ui), border-color var(--transition-ui),
-    color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
-}
-
-.scenario-btn:hover {
-  color: #ffffff;
-  background: rgba(56, 189, 248, 0.16);
-  border-color: rgba(56, 189, 248, 0.42);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.22);
-}
-
-.scenario-btn:active {
-  transform: scale(0.96);
-}
-
-.scenario-btn.active {
-  color: #020617;
-  font-weight: 700;
-  background: linear-gradient(90deg, #38bdf8, #2dd4bf);
-  border-color: rgba(224, 242, 254, 0.5);
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
 }
 
 .reset-view-btn {
@@ -347,11 +272,6 @@ const statusText = computed(() => {
   .top-header {
     padding: 6px 12px;
     gap: 8px;
-  }
-  .scenario-btn {
-    height: 32px;
-    padding: 0 10px;
-    font-size: 11px;
   }
   .reset-view-btn {
     height: 34px;

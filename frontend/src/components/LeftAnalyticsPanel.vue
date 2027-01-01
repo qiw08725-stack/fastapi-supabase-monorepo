@@ -16,12 +16,12 @@
 
     <!-- 展开态：毛玻璃分析面板 -->
     <aside class="left-panel" :class="{ 'is-collapsed': collapsed }" :aria-hidden="collapsed">
-      <!-- 图表一：实时平均水位与峰值水深变化折线图 -->
+      <!-- 图表一：东海逐月溶解氧变化曲线 -->
       <section class="glass-panel chart-card">
         <div class="panel-header">
-          <span class="panel-title">水位与峰值水深过程线</span>
+          <span class="panel-title">东海逐月溶解氧变化曲线</span>
           <div class="panel-header-actions">
-            <span class="panel-badge">T = {{ currentHourLabel }}</span>
+            <span class="panel-badge">DO 季节分布</span>
             <button
               type="button"
               class="panel-collapse-btn"
@@ -96,30 +96,12 @@ let lineChart = null
 let radarChart = null
 let resizeTimer = null
 
-const currentHourLabel = computed(() => `${props.timeStep.toFixed(1)}h`)
-
-function interpolateAt(timeStep, field) {
-  const series = props.timeSeries
-  if (!series?.length) return 0
-  const maxIdx = series.length - 1
-  const t = Math.max(0, Math.min(maxIdx, timeStep))
-  const i0 = Math.floor(t)
-  const i1 = Math.min(maxIdx, Math.ceil(t))
-  const f = t - i0
-  const v0 = series[i0][field]
-  const v1 = series[i1][field]
-  return Number((v0 + (v1 - v0) * f).toFixed(2))
-}
-
 function renderLineChart() {
   if (!lineChart || !props.timeSeries?.length) return
 
-  const avgPoints = props.timeSeries.map((d) => [d.hour, d.avgWaterLevel])
-  const peakPoints = props.timeSeries.map((d) => [d.hour, d.peakDepth])
-
-  const clampedT = Math.max(0, Math.min(24, props.timeStep))
-  const curAvg = interpolateAt(clampedT, 'avgWaterLevel')
-  const curPeak = interpolateAt(clampedT, 'peakDepth')
+  // 逐月 DO 曲线：x = 月份（1~12），y = 溶解氧（mg/L）
+  const doPoints = props.timeSeries.map((d) => [d.month, d.doValue])
+  const currentPoint = props.timeSeries.find((d) => d.isCurrent)
 
   lineChart.setOption(
     {
@@ -135,17 +117,17 @@ function renderLineChart() {
         },
         formatter: (params) => {
           if (!params?.length) return ''
-          const hour = Number(params[0].value[0]).toFixed(0)
+          const month = Number(params[0].value[0])
           const rows = params
             .map(
               (p) =>
                 `<div style="display:flex;justify-content:space-between;gap:14px;">
                   <span style="color:${p.color}">● ${p.seriesName}</span>
-                  <strong style="color:#f8fafc">${Number(p.value[1]).toFixed(2)} m</strong>
+                  <strong style="color:#f8fafc">${Number(p.value[1]).toFixed(2)} mg/L</strong>
                 </div>`
             )
             .join('')
-          return `<div style="font-weight:600;margin-bottom:4px;color:#cbd5e1">T = ${hour}h</div>${rows}`
+          return `<div style="font-weight:600;margin-bottom:4px;color:#cbd5e1">${month} 月</div>${rows}`
         }
       },
       legend: {
@@ -157,35 +139,40 @@ function renderLineChart() {
       },
       grid: {
         top: 32,
-        left: 36,
+        left: 40,
         right: 16,
         bottom: 24
       },
       xAxis: {
         type: 'value',
-        min: 0,
-        max: 24,
-        interval: 4,
+        min: 1,
+        max: 12,
+        interval: 1,
         axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.25)' } },
         splitLine: { show: false },
-        axisLabel: { color: '#94a3b8', fontSize: 10, formatter: '{value}h' }
+        axisLabel: {
+          color: '#94a3b8',
+          fontSize: 10,
+          formatter: (v) => `${v}月`
+        }
       },
       yAxis: {
         type: 'value',
-        name: 'm',
+        name: 'mg/L',
         nameTextStyle: { color: '#64748b', fontSize: 10, padding: [0, 22, 0, 0] },
         splitLine: { lineStyle: { color: 'rgba(56, 189, 248, 0.1)', type: 'dashed' } },
         axisLabel: { color: '#94a3b8', fontSize: 10 }
       },
       series: [
         {
-          name: '平均水位',
+          name: '溶解氧',
           type: 'line',
           smooth: true,
-          showSymbol: false,
+          showSymbol: true,
+          symbolSize: 6,
           animation: false,
-          data: avgPoints,
-          lineStyle: { width: 2.2, color: '#38bdf8' },
+          data: doPoints,
+          lineStyle: { width: 2.4, color: '#38bdf8' },
           itemStyle: { color: '#38bdf8' },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -204,49 +191,19 @@ function renderLineChart() {
             },
             label: {
               show: true,
-              formatter: `当前 ${clampedT.toFixed(1)}h`,
+              formatter: `当前 ${currentPoint?.month ?? '-'}月`,
               color: '#fde68a',
               fontSize: 10,
               backgroundColor: 'rgba(15, 23, 42, 0.88)',
               padding: [2, 5],
               borderRadius: 4
             },
-            data: [{ xAxis: clampedT }]
+            data: currentPoint ? [{ xAxis: currentPoint.month }] : []
           },
           markPoint: {
             animation: false,
             symbol: 'circle',
-            symbolSize: 9,
-            itemStyle: {
-              color: '#38bdf8',
-              borderColor: '#ffffff',
-              borderWidth: 2,
-              shadowBlur: 10,
-              shadowColor: '#38bdf8'
-            },
-            label: { show: false },
-            data: [{ coord: [clampedT, curAvg] }]
-          }
-        },
-        {
-          name: '峰值水深',
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          animation: false,
-          data: peakPoints,
-          lineStyle: { width: 2.2, color: '#2dd4bf' },
-          itemStyle: { color: '#2dd4bf' },
-          areaStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(45, 212, 191, 0.28)' },
-              { offset: 1, color: 'rgba(45, 212, 191, 0.02)' }
-            ])
-          },
-          markPoint: {
-            animation: false,
-            symbol: 'circle',
-            symbolSize: 9,
+            symbolSize: 10,
             itemStyle: {
               color: '#2dd4bf',
               borderColor: '#ffffff',
@@ -255,7 +212,7 @@ function renderLineChart() {
               shadowColor: '#2dd4bf'
             },
             label: { show: false },
-            data: [{ coord: [clampedT, curPeak] }]
+            data: currentPoint ? [{ coord: [currentPoint.month, currentPoint.doValue] }] : []
           }
         }
       ]

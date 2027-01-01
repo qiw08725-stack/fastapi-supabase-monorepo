@@ -42,28 +42,18 @@ const props = defineProps({
   isPlaying: {
     type: Boolean,
     default: false
-  },
-  riskLevel: {
-    type: String,
-    default: 'normal'
   }
 })
 
 defineEmits(['reset-camera'])
 
 const statusClass = computed(() => {
-  if (props.riskLevel === 'critical') return 'status-critical'
-  if (props.riskLevel === 'warning') return 'status-warning'
   return props.isPlaying ? 'status-running' : 'status-ready'
 })
 
 const statusText = computed(() => {
-  if (props.isPlaying) {
-    return props.riskLevel === 'critical' ? '推演中 · 严重预警' : '动态推演中'
-  }
-  if (props.riskLevel === 'critical') return '模拟就绪 · 严重超标'
-  if (props.riskLevel === 'warning') return '模拟就绪 · 局部预警'
-  return '模拟就绪 · 水情平稳'
+  if (props.isPlaying) return '月份推演中'
+  return '模型就绪'
 })
 </script>
 

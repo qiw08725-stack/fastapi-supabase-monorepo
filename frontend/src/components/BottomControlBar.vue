@@ -25,7 +25,7 @@
           <span>{{ isPlaying ? '暂停' : '播放' }}</span>
         </button>
 
-        <span class="compact-time-badge">T = {{ formattedTimeStep }} h</span>
+        <span class="compact-time-badge">{{ monthLabel }}</span>
 
         <button
           type="button"
@@ -76,56 +76,22 @@
 
         <span class="group-divider" aria-hidden="true"></span>
 
-        <!-- 组 2：三组核心参数滑块 -->
+        <!-- 组 2：月份选择滑块（驱动 XGBoost 反演的季节维度） -->
         <div class="bar-group sliders-group">
           <label class="slider-item">
             <div class="slider-meta">
-              <span class="slider-label">降雨强度</span>
-              <span class="slider-val">{{ rainfall }} <small>mm/h</small></span>
+              <span class="slider-label">观测月份</span>
+              <span class="slider-val">{{ monthLabel }} <small>月</small></span>
             </div>
             <input
               type="range"
               class="tech-slider"
-              min="0"
-              max="100"
+              min="1"
+              max="12"
               step="1"
-              :value="rainfall"
-              :style="{ '--slider-progress': `${rainfallProgress}%` }"
-              @input="$emit('update:rainfall', Number($event.target.value))"
-            />
-          </label>
-
-          <label class="slider-item">
-            <div class="slider-meta">
-              <span class="slider-label">低氧强度</span>
-              <span class="slider-val">{{ pollution }} <small>%</small></span>
-            </div>
-            <input
-              type="range"
-              class="tech-slider"
-              min="0"
-              max="100"
-              step="1"
-              :value="pollution"
-              :style="{ '--slider-progress': `${pollutionProgress}%` }"
-              @input="$emit('update:pollution', Number($event.target.value))"
-            />
-          </label>
-
-          <label class="slider-item">
-            <div class="slider-meta">
-              <span class="slider-label">模拟时间步</span>
-              <span class="slider-val">{{ formattedTimeStep }} <small>h</small></span>
-            </div>
-            <input
-              type="range"
-              class="tech-slider"
-              min="0"
-              max="24"
-              step="0.1"
-              :value="timeStep"
-              :style="{ '--slider-progress': `${timeStepProgress}%` }"
-              @input="$emit('update:timeStep', Number($event.target.value))"
+              :value="month"
+              :style="{ '--slider-progress': `${monthProgress}%` }"
+              @input="$emit('update:month', Number($event.target.value))"
             />
           </label>
         </div>
@@ -180,9 +146,7 @@
 import { computed } from 'vue'
 
 const props = defineProps({
-  rainfall: { type: Number, required: true },
-  pollution: { type: Number, required: true },
-  timeStep: { type: Number, required: true },
+  month: { type: Number, required: true },
   isPlaying: { type: Boolean, default: false },
   showHeatmap: { type: Boolean, default: true },
   showWireframe: { type: Boolean, default: false },
@@ -190,9 +154,7 @@ const props = defineProps({
 })
 
 defineEmits([
-  'update:rainfall',
-  'update:pollution',
-  'update:timeStep',
+  'update:month',
   'update:showHeatmap',
   'update:showWireframe',
   'toggle-play',
@@ -200,11 +162,8 @@ defineEmits([
   'toggle-collapse'
 ])
 
-const formattedTimeStep = computed(() => props.timeStep.toFixed(1))
-
-const rainfallProgress = computed(() => Math.max(0, Math.min(100, props.rainfall)))
-const pollutionProgress = computed(() => Math.max(0, Math.min(100, props.pollution)))
-const timeStepProgress = computed(() => Math.max(0, Math.min(100, (props.timeStep / 24) * 100)))
+const monthLabel = computed(() => `第 ${props.month} 月`)
+const monthProgress = computed(() => Math.max(0, Math.min(100, ((props.month - 1) / 11) * 100)))
 </script>
 
 <style scoped>
@@ -333,7 +292,7 @@ const timeStepProgress = computed(() => Math.max(0, Math.min(100, (props.timeSte
 .sliders-group {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr;
   gap: 20px;
   min-width: 0;
 }

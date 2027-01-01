@@ -73,7 +73,7 @@ const props = defineProps({
     type: Array,
     required: true
   },
-  timeStep: {
+  month: {
     type: Number,
     required: true
   },
@@ -316,7 +316,7 @@ onMounted(() => {
 })
 
 watch(
-  () => [props.timeSeries, props.timeStep],
+  () => [props.timeSeries, props.month],
   () => {
     renderLineChart()
   },

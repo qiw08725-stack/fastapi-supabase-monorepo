@@ -36,6 +36,21 @@
           </div>
         </div>
 
+        <!-- 实时 ML 预测卡片（由 App.vue 随 timeStep 驱动） -->
+        <div class="infer-card" v-if="!loading && !error">
+          <div class="infer-header">
+            <span class="infer-title">XGBoost 实时反演</span>
+            <span class="infer-month">{{ inferMonth }} 月</span>
+          </div>
+          <div class="infer-value" :class="{ 'is-fallback': doMgL === null }">
+            {{ doMgL === null ? '回退本地公式' : doMgL.toFixed(2) }}
+            <span class="infer-unit">mg/L</span>
+          </div>
+          <div class="infer-hint">
+            {{ doMgL === null ? '后端不可达' : '125°E, 28°N, 30m' }}
+          </div>
+        </div>
+
         <!-- 统计卡片 -->
         <div v-if="loading" class="state-msg">正在加载数据…</div>
         <div v-else-if="error" class="state-msg state-error">加载失败：{{ error }}</div>
@@ -83,6 +98,16 @@ const props = defineProps({
   collapsed: {
     type: Boolean,
     default: false
+  },
+  /** 当前用于 ML 预测的月份（由 timeStep 映射） */
+  inferMonth: {
+    type: Number,
+    default: 1
+  },
+  /** 当前 ML 预测的 DO 值 (mg/L)，null 表示回退本地公式 */
+  doMgL: {
+    type: Number,
+    default: null
   }
 })
 
@@ -343,6 +368,57 @@ onBeforeUnmount(() => {
 .stat-unit {
   font-size: 9px;
   color: #64748b;
+}
+
+.infer-card {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(45, 212, 191, 0.12));
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.infer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.infer-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #38bdf8;
+}
+
+.infer-month {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.infer-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #e0f2fe;
+  font-variant-numeric: tabular-nums;
+}
+
+.infer-value.is-fallback {
+  font-size: 13px;
+  color: #f87171;
+}
+
+.infer-unit {
+  font-size: 11px;
+  font-weight: 400;
+  color: #94a3b8;
+  margin-left: 4px;
+}
+
+.infer-hint {
+  font-size: 9px;
+  color: #64748b;
+  margin-top: 2px;
 }
 
 .chart-box {

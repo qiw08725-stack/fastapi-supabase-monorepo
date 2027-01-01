@@ -41,6 +41,8 @@
     <!-- 东海 DO 历史观测数据面板（可折叠） -->
     <OceanDoPanel
       :collapsed="oceanDoCollapsed"
+      :infer-month="currentInferMonth"
+      :do-mgL="doOverrideMgL"
       @toggle-collapse="oceanDoCollapsed = !oceanDoCollapsed"
     />
 
@@ -113,6 +115,18 @@ const timeStep = ref(DEFAULT_PARAMS.timeStep)
 // 固定取东海陆架中心点（125°E, 28°N, 水深 30m 代表陆架观测）做预测。
 const doOverrideMgL = ref(null)
 const DO_INFER_POINT = { longitude: 125.0, latitude: 28.0, depth: 30.0 }
+// 当前用于预测的月份（由 timeStep 映射得到），供 OceanDoPanel 展示
+const currentInferMonth = ref(new Date().getMonth() + 1)
+
+/**
+ * 把日内时间步（0~24h）映射到月份（1~12月）。
+ * timeStep 是物理模型的日内演进时间，但模型训练时 month 是重要特征，
+ * 因此把时间滑块映射到月份，让拖动 timeStep 能驱动 DO 预测随季节变化。
+ */
+function monthFromTimeStep(ts) {
+  // 0~24h 等分映射到 1~12月
+  return Math.min(12, Math.max(1, Math.floor(ts / 2) + 1))
+}
 
 // 图层开关与播放状态
 const showHeatmap = ref(true)
@@ -172,20 +186,20 @@ function runAllImmediate() {
 
 /**
  * 异步调用后端 XGBoost 反演接口，用真实 ML 预测值覆盖本地经验公式的 DO 指标。
- * 模型输入（经纬度/深度/月份/年份）不随滑块参数变化，故仅在挂载时拉取一次；
+ * 模型输入：固定点位 + 传入的 month/timeStep。
  * 请求失败时静默回退到本地经验公式（doOverrideMgL 保持 null）。
  */
-async function refreshDoInference() {
-  const now = new Date()
+async function refreshDoInference(month) {
   try {
     const { doValueMgL } = await fetchDoInference({
       longitude: DO_INFER_POINT.longitude,
       latitude: DO_INFER_POINT.latitude,
       depth: DO_INFER_POINT.depth,
-      month: now.getMonth() + 1,
-      year: now.getFullYear()
+      month: month,
+      year: new Date().getFullYear()
     })
     doOverrideMgL.value = doValueMgL
+    currentInferMonth.value = month
     // 拿到真实预测后刷新雷达图与告警（低频，不阻塞高频水场）
     const result = syncWaterField()
     syncChartsFromResult(result)
@@ -194,6 +208,14 @@ async function refreshDoInference() {
     console.warn('[DO inference] fallback to local formula:', err)
   }
 }
+
+/**
+ * timeStep 变化时防抖触发 DO 重预测。
+ * 拖动滑块时不会高频打后端，停止拖动 600ms 后才调用 /infer。
+ */
+const refreshDoInferenceDebounced = debounce(() => {
+  refreshDoInference(monthFromTimeStep(timeStep.value))
+}, 600)
 
 const updateWaterFieldThrottled = throttle(() => {
   syncWaterField()
@@ -232,6 +254,8 @@ function onTimeStepChange(val) {
   activeScenarioId.value = ''
   updateWaterFieldThrottled()
   updateChartsDebounced()
+  // 时间步变化 → 防抖触发 DO 重预测（月份随之变化）
+  refreshDoInferenceDebounced()
 }
 
 // 连续浮点时间轴自动循环播放（requestAnimationFrame）
@@ -354,7 +378,8 @@ onMounted(() => {
   window.addEventListener('resize', handleWindowResize)
   window.addEventListener('keydown', handleKeyDown)
   // 挂载后异步拉取 XGBoost DO 反演预测值，替换本地经验公式
-  refreshDoInference()
+  // 初始月份由 timeStep 映射，而非固定取当前月
+  refreshDoInference(monthFromTimeStep(timeStep.value))
 })
 
 onBeforeUnmount(() => {

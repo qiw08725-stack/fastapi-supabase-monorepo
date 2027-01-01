@@ -143,7 +143,7 @@
             <span class="toggle-track" aria-hidden="true">
               <span class="toggle-thumb"></span>
             </span>
-            <span class="toggle-label">污染热力着色</span>
+            <span class="toggle-label">溶解氧热力着色</span>
           </label>
 
           <label class="toggle-item" :class="{ active: showWireframe }">

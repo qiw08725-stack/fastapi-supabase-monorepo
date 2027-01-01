@@ -10,14 +10,14 @@
           'legend-bottom-collapsed': bottomCollapsed
         }"
       >
-        <span class="legend-title">污染物浓度 (mg/L)</span>
+        <span class="legend-title">溶解氧 DO (mg/L)</span>
         <div class="legend-bar"></div>
         <div class="legend-ticks">
-          <span>0</span>
-          <span>20</span>
-          <span>45</span>
-          <span>65</span>
-          <span>85+</span>
+          <span>2</span>
+          <span>4</span>
+          <span>6</span>
+          <span>8</span>
+          <span>10+</span>
         </div>
       </div>
     </transition>
@@ -555,12 +555,12 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: linear-gradient(
     90deg,
-    #0b4f9c 0%,
-    #08b8d4 22%,
-    #facc15 46%,
-    #f97316 66%,
-    #e11d2e 82%,
-    #991b1b 100%
+    #1e3a8a 0%,
+    #2563eb 22%,
+    #06b6d4 46%,
+    #22c55e 66%,
+    #facc15 82%,
+    #f97316 100%
   );
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
 }

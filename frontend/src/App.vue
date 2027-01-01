@@ -1,6 +1,6 @@
 <template>
   <main class="dashboard-root">
-    <!-- 底层 100vw × 100vh Three.js 3D 水体演进与污染扩散画布 -->
+    <!-- 底层 100vw × 100vh Three.js 3D 水体溶解氧反演画布 -->
     <WaterScene3D
       ref="sceneRef"
       :water-level-matrix="simulation.waterLevelMatrix"

@@ -147,28 +147,30 @@ export const waterFragmentShader = /* glsl */ `
   varying vec3 vNormal;
 
   /**
-   * 污染物热力色带映射（sRGB 直出，与左下角图例 0 / 20 / 45 / 65 / 85+ 1:1 对应）：
-   * 0.00 深蓝 (#0b4f9c) -> 0.22 亮青 (#08b8d4) -> 0.46 明黄 (#facc15)
-   * -> 0.66 饱和橙 (#f97316) -> 0.82 正红 (#e11d2e) -> 1.00 深红 (#991b1b)
+   * 溶解氧热力色带映射（sRGB 直出，与左下角图例 2 / 4 / 6 / 8 / 10+ mg/L 1:1 对应）：
+   * 语义：低氧(差/危险) -> 健康区间(绿) -> 过饱和(异常暖色)
+   * 0.00 深靛蓝 (#1e3a8a 低氧危险) -> 0.22 湖蓝 (#2563eb 偏低)
+   * -> 0.46 青 (#06b6d4 趋中) -> 0.66 健康绿 (#22c55e 溶解氧适宜)
+   * -> 0.82 明黄 (#facc15 偏高) -> 1.00 暖橙 (#f97316 过饱和异常)
    */
   vec3 concentrationRamp(float t) {
-    vec3 cBlue    = vec3(0.043, 0.310, 0.612);
-    vec3 cCyan    = vec3(0.031, 0.722, 0.831);
-    vec3 cYellow  = vec3(0.980, 0.800, 0.082);
-    vec3 cOrange  = vec3(0.976, 0.451, 0.086);
-    vec3 cRed     = vec3(0.882, 0.114, 0.180);
-    vec3 cDeepRed = vec3(0.600, 0.106, 0.106);
+    vec3 cDeepBlue = vec3(0.118, 0.227, 0.541);  // #1e3a8a
+    vec3 cBlue     = vec3(0.145, 0.380, 0.922);  // #2563eb
+    vec3 cCyan     = vec3(0.024, 0.714, 0.831);  // #06b6d4
+    vec3 cGreen    = vec3(0.133, 0.773, 0.369);  // #22c55e
+    vec3 cYellow   = vec3(0.980, 0.800, 0.082);  // #facc15
+    vec3 cOrange   = vec3(0.976, 0.451, 0.086);  // #f97316
 
     if (t < 0.22) {
-      return mix(cBlue, cCyan, smoothstep(0.0, 0.22, t));
+      return mix(cDeepBlue, cBlue, smoothstep(0.0, 0.22, t));
     } else if (t < 0.46) {
-      return mix(cCyan, cYellow, smoothstep(0.22, 0.46, t));
+      return mix(cBlue, cCyan, smoothstep(0.22, 0.46, t));
     } else if (t < 0.66) {
-      return mix(cYellow, cOrange, smoothstep(0.46, 0.66, t));
+      return mix(cCyan, cGreen, smoothstep(0.46, 0.66, t));
     } else if (t < 0.82) {
-      return mix(cOrange, cRed, smoothstep(0.66, 0.82, t));
+      return mix(cGreen, cYellow, smoothstep(0.66, 0.82, t));
     } else {
-      return mix(cRed, cDeepRed, smoothstep(0.82, 1.0, t));
+      return mix(cYellow, cOrange, smoothstep(0.82, 1.0, t));
     }
   }
 

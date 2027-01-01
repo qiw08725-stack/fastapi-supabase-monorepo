@@ -134,3 +134,58 @@ def model_info():
     """Return model metadata (metrics, feature columns, training date)."""
     _load_model()
     return _metadata
+
+
+@router.post("/infer-grid", response_model=schemas.DOGridInferResponse)
+def infer_do_grid(req: schemas.DOGridInferRequest):
+    """Batch XGBoost inference over a regular lon/lat grid.
+
+    Produces a grid_size x grid_size DO matrix (row-major, latitude ascending)
+    covering the requested bounding box at a fixed depth/month. This feeds the
+    3D sea-surface heatmap with real model outputs instead of a synthetic field.
+    """
+    _load_model()
+
+    n = max(4, min(64, int(req.grid_size)))  # clamp grid size for safety
+    month_rad = 2 * np.pi * req.month / 12.0
+    month_sin = float(np.sin(month_rad))
+    month_cos = float(np.cos(month_rad))
+
+    lons = np.linspace(req.lon_min, req.lon_max, n, dtype=np.float32)
+    lats = np.linspace(req.lat_min, req.lat_max, n, dtype=np.float32)
+
+    # Build the full batch feature matrix (n*n rows x 8 features) in one go.
+    lon_grid, lat_grid = np.meshgrid(lons, lats)  # shape (n, n) each
+    lon_flat = lon_grid.ravel()
+    lat_flat = lat_grid.ravel()
+    depth_col = np.full(lon_flat.shape, req.depth, dtype=np.float32)
+    year_col = np.full(lon_flat.shape, req.year, dtype=np.float32)
+
+    X = np.column_stack(
+        [
+            lon_flat,
+            lat_flat,
+            depth_col,
+            year_col,
+            np.full(lon_flat.shape, month_sin, dtype=np.float32),
+            np.full(lon_flat.shape, month_cos, dtype=np.float32),
+            lon_flat * lat_flat,
+            depth_col ** 2,
+        ]
+    ).astype(np.float32)
+
+    preds = _model.predict(X)
+    preds = np.clip(preds, 0.0, None)
+
+    return schemas.DOGridInferResponse(
+        grid_size=n,
+        lon_min=req.lon_min,
+        lon_max=req.lon_max,
+        lat_min=req.lat_min,
+        lat_max=req.lat_max,
+        depth=req.depth,
+        month=req.month,
+        do_matrix=[round(float(v), 2) for v in preds.tolist()],
+        do_min=round(float(preds.min()), 2),
+        do_max=round(float(preds.max()), 2),
+    )

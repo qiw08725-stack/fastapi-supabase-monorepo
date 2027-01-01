@@ -76,6 +76,38 @@ export function fetchDoModelInfo() {
 }
 
 /**
+ * 批量调用 XGBoost 反演模型，获取东海范围内的 DO 网格矩阵。
+ * 用于 3D 海面热力着色，让 3D 颜色来自真实模型输出而非前端假公式。
+ *
+ * @param {{lon_min?:number, lon_max?:number, lat_min?:number, lat_max?:number,
+ *          depth?:number, month?:number, year?:number, grid_size?:number}} params
+ * @returns {Promise<{grid_size:number, do_matrix:number[], do_min:number,
+ *          do_max:number}>}
+ */
+export async function fetchDoGrid({
+  lon_min = 122.0,
+  lon_max = 128.0,
+  lat_min = 26.0,
+  lat_max = 32.0,
+  depth = 30.0,
+  month = 6,
+  year = 2020,
+  grid_size = 32
+} = {}) {
+  const url = `${API_BASE}/api/v1/ocean-do/infer-grid`
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ lon_min, lon_max, lat_min, lat_max, depth, month, year, grid_size })
+  })
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '')
+    throw new Error(`POST /api/v1/ocean-do/infer-grid failed: ${resp.status} ${detail}`)
+  }
+  return resp.json()
+}
+
+/**
  * 条件查询观测记录（分页）
  * @param {{year?:number,min_depth?:number,max_depth?:number,
  *          min_lon?:number,max_lon?:number,min_lat?:number,max_lat?:number,

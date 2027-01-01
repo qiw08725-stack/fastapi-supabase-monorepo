@@ -136,3 +136,36 @@ class DOInferResponse(BaseModel):
     model_type: str
     r2: float
     feature_importance: dict[str, float]
+
+
+class DOGridInferRequest(BaseModel):
+    """Batch inference over a regular lon/lat grid for 3D heatmap rendering.
+
+    The backend fills a gridSize x gridSize matrix of DO values covering the
+    lon/lat bounding box at a fixed depth/month, so the frontend can color the
+    3D sea surface with real XGBoost outputs instead of a synthetic field.
+    """
+
+    lon_min: float = 122.0
+    lon_max: float = 128.0
+    lat_min: float = 26.0
+    lat_max: float = 32.0
+    depth: float = 30.0
+    month: int = 6  # 1-12
+    year: int = 2020
+    grid_size: int = 32  # grid_size x grid_size cells (keep small for speed)
+
+
+class DOGridInferResponse(BaseModel):
+    """Flattened DO matrix + grid geometry for the 3D heatmap."""
+
+    grid_size: int
+    lon_min: float
+    lon_max: float
+    lat_min: float
+    lat_max: float
+    depth: float
+    month: int
+    do_matrix: list[float]  # length = grid_size * grid_size, row-major (lat ascending)
+    do_min: float
+    do_max: float

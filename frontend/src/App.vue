@@ -74,9 +74,10 @@ import OceanDoPanel from '@/components/OceanDoPanel.vue'
 import BottomControlBar from '@/components/BottomControlBar.vue'
 import {
   DEFAULT_PARAMS,
+  GRID_SIZE,
   predictWaterField
 } from '@/services/waterModelApi'
-import { fetchDoInference } from '@/services/oceanDoApi'
+import { fetchDoInference, fetchDoGrid } from '@/services/oceanDoApi'
 import { debounce, throttle } from '@/utils/debounce'
 
 /* ================== 可调交互与响应式常量 ================== */
@@ -194,12 +195,73 @@ async function refreshDoInference(month) {
     })
     doOverrideMgL.value = doValueMgL
     currentInferMonth.value = month
-    // 拿到真实预测后刷新雷达图与告警（低频，不阻塞高频水场）
+
+    // 先刷新水场与图表（生成基础矩阵）
     const result = syncWaterField()
     syncChartsFromResult(result)
+
+    // 拉取真实 DO 网格矩阵，覆盖 3D 海面着色（不再用前端假公式）
+    try {
+      const grid = await fetchDoGrid({
+        lon_min: 122.0, lon_max: 128.0,
+        lat_min: 26.0, lat_max: 32.0,
+        depth: DO_INFER_POINT.depth,
+        month: month,
+        year: new Date().getFullYear(),
+        grid_size: 32
+      })
+      applyDoGridToSimulation(grid)
+      // 覆盖完矩阵内容后，复制一份新 Float32Array，强制 shallowRef + prop watcher 重渲染
+      simulation.value = {
+        ...simulation.value,
+        concentrationMatrix: simulation.value.concentrationMatrix.slice()
+      }
+    } catch (gridErr) {
+      console.warn('[DO grid] fallback to synthetic field:', gridErr)
+    }
   } catch (err) {
     // 后端不可达：保留本地经验公式，不打断演示
     console.warn('[DO inference] fallback to local formula:', err)
+  }
+}
+
+/**
+ * 把后端返回的 32×32 DO 网格矩阵，归一化+双线性重采样到 128×128，
+ * 直接覆盖 simulation.concentrationMatrix，让 3D 海面颜色来自真实 XGBoost 输出。
+ */
+function applyDoGridToSimulation(grid) {
+  if (!grid?.do_matrix?.length) return
+  const srcN = grid.grid_size
+  const dstN = GRID_SIZE
+  const src = grid.do_matrix
+  const doMin = grid.do_min
+  const doMax = grid.do_max
+  const range = Math.max(1e-6, doMax - doMin)
+
+  // 取当前 simulation 的 concentrationMatrix（Float32Array, 128×128）
+  const dst = simulation.value.concentrationMatrix
+  if (!dst) return
+
+  for (let row = 0; row < dstN; row++) {
+    const v = row / (dstN - 1)
+    // 映射到源网格的连续坐标
+    const sf = v * (srcN - 1)
+    const r0 = Math.floor(sf)
+    const r1 = Math.min(srcN - 1, r0 + 1)
+    const fy = sf - r0
+    for (let col = 0; col < dstN; col++) {
+      const u = col / (dstN - 1)
+      const sx = u * (srcN - 1)
+      const c0 = Math.floor(sx)
+      const c1 = Math.min(srcN - 1, c0 + 1)
+      const fx = sx - c0
+      // 双线性插值
+      const top = src[r0 * srcN + c0] * (1 - fx) + src[r0 * srcN + c1] * fx
+      const bot = src[r1 * srcN + c0] * (1 - fx) + src[r1 * srcN + c1] * fx
+      const doVal = top * (1 - fy) + bot * fy
+      // 归一化到 [0,1]：DO 越高 → 数值越大（着色器里对应蓝绿青）
+      dst[row * dstN + col] = (doVal - doMin) / range
+    }
   }
 }
 
